@@ -18,6 +18,7 @@ import {
     GEMINI_INTERACTIONS_API_REVISION,
     GEMINI_INTERACTIONS_ENDPOINT,
     GEMINI_MODEL_CHAIN,
+    buildMaskedDatasetCsv,
     collectSensitiveValues,
     createGeminiInteractionRequestBody,
     createGeminiRequestBody,
@@ -866,6 +867,7 @@ const aiChatInput = document.getElementById('ai-chat-input');
 const aiChatSendBtn = document.getElementById('ai-chat-send-btn');
 const aiCopyContextBtn = document.getElementById('ai-copy-context-btn');
 const aiOpenChatGPTBtn = document.getElementById('ai-open-chatgpt-btn');
+const aiDownloadMaskedCsvBtn = document.getElementById('ai-download-masked-csv-btn');
 const aiGenerateBtn = document.getElementById('ai-generate-interpretation-btn');
 const aiCopyBtn = document.getElementById('ai-copy-interpretation-btn');
 const aiCancelBtn = document.getElementById('ai-cancel-request-btn');
@@ -3146,6 +3148,7 @@ function setupAISupport() {
     aiGenerateBtn?.addEventListener('click', generateAIInterpretation);
     aiCopyContextBtn?.addEventListener('click', copyAIContextPrompt);
     aiOpenChatGPTBtn?.addEventListener('click', openAIContextInChatGPT);
+    aiDownloadMaskedCsvBtn?.addEventListener('click', downloadMaskedDatasetCsv);
     aiChatSendBtn?.addEventListener('click', sendAIChatMessage);
     aiCancelBtn?.addEventListener('click', () => cancelActiveAIRequest('user', true));
     aiClearConversationBtn?.addEventListener('click', () => {
@@ -3396,6 +3399,13 @@ function updateAIAssistStatus() {
         aiOpenChatGPTBtn.title = canUseContext
             ? 'ChatGPTを新しいタブで開き、分析結果の解釈を依頼します'
             : '変数を選択して分析結果が表示されると使えます';
+    }
+    if (aiDownloadMaskedCsvBtn) {
+        const hasLoadedData = Array.isArray(currentData) && currentData.length > 0;
+        aiDownloadMaskedCsvBtn.disabled = aiState.isGenerating || !hasLoadedData;
+        aiDownloadMaskedCsvBtn.title = hasLoadedData
+            ? '機微情報候補を自動マスクした全データのCSVをChatGPT添付用に保存します'
+            : 'データを読み込むとChatGPT添付用のマスク済みCSVを保存できます';
     }
     if (aiChatSendBtn) aiChatSendBtn.disabled = aiState.isGenerating || !directUseReady || !canUseContext;
     if (aiChatInput) aiChatInput.disabled = aiState.isGenerating || !directUseReady || !canUseContext;
@@ -3827,6 +3837,56 @@ async function openAIContextInChatGPT() {
             '依頼文が長くリンクで渡せず、コピーにも失敗しました。この画面に戻り、「AI用テキストをコピー」を押してからChatGPTへ貼り付けてください。',
             'The request is too long for a link, and copying failed. Return here, press Copy text for AI, and paste it into ChatGPT.'
         ), copied ? 'system' : 'error');
+}
+
+function downloadMaskedDatasetCsv() {
+    const data = Array.isArray(currentData) ? currentData : [];
+    const allColumns = Object.keys(data[0] || {});
+    if (data.length === 0 || allColumns.length === 0) {
+        showError(localizeAIText(
+            'データを読み込んでからCSVを保存してください。',
+            'Load a dataset before saving a masked CSV.'
+        ));
+        return;
+    }
+
+    const sensitiveColumns = detectSensitiveColumns(data, allColumns);
+    const sensitiveValues = collectSensitiveValues(data, sensitiveColumns);
+    const english = getLocale() === 'en';
+    const csvContent = buildMaskedDatasetCsv(data, allColumns, {
+        sensitiveColumns,
+        sensitiveValues,
+        maskLabel: english ? '[Masked: potentially sensitive]' : '[機微情報の可能性により非表示]'
+    });
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = 'easystat_masked_dataset.csv';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+
+    const maskedColumnNames = sensitiveColumns.map(item => item.column);
+    const maskSummary = maskedColumnNames.length > 0
+        ? (english
+            ? ` Automatically masked columns: ${maskedColumnNames.join(', ')}.`
+            : ` 自動マスクした列: ${maskedColumnNames.join('、')}。`)
+        : (english
+            ? ' No sensitive column names were detected (emails, phone numbers, and URLs are still masked).'
+            : ' 機微情報の候補列は見つかりませんでした（メール・電話・URL等は自動で非表示にしています）。');
+
+    if (aiAssistStatus) {
+        aiAssistStatus.textContent = localizeAIText(
+            'ChatGPT添付用のマスク済みCSVを保存しました。',
+            'Saved the masked CSV for attaching in ChatGPT.'
+        );
+    }
+    setAIOutput(english
+        ? `Saved a masked CSV (${data.length} rows × ${allColumns.length} columns).${maskSummary} Drag and drop the file into ChatGPT to attach it. Review free-text columns for personal details before uploading.`
+        : `全${data.length}行 × ${allColumns.length}列のマスク済みCSVを保存しました。${maskSummary}保存したファイルをChatGPTの入力欄へドラッグ＆ドロップすると添付できます。自由記述に個人名などが含まれていないか確認してから添付してください。`, 'system');
 }
 
 async function sendAIChatMessage() {

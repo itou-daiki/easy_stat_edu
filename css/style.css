@@ -1449,7 +1449,7 @@ html[lang="en"] .feature-card-requirement::before {
     }
 
     .ai-context-settings {
-        max-height: 150px;
+        max-height: 118px;
     }
 
     .ai-context-settings summary {
@@ -2171,6 +2171,16 @@ html[lang="en"] .feature-card-requirement::before {
     .ai-assist-actions {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 0.4rem;
+    }
+
+    .ai-assist-actions #ai-open-chatgpt-btn {
+        grid-column: 1 / -1;
+    }
+
+    .ai-assist-actions button {
+        padding: 0.5rem 0.65rem;
+        font-size: 0.875rem;
     }
 
     .ai-context-settings-body {

@@ -584,6 +584,46 @@ export function collectSensitiveValues(data, sensitiveColumns) {
     return [...new Set(values)];
 }
 
+function escapeCsvCell(value) {
+    const text = String(value ?? '');
+    if (/[",\r\n]/.test(text)) {
+        return `"${text.replace(/"/g, '""')}"`;
+    }
+    return text;
+}
+
+export function buildMaskedDatasetCsv(
+    data,
+    columns = null,
+    { sensitiveColumns = [], sensitiveValues = [], maskLabel = '[機微情報の可能性により非表示]' } = {}
+) {
+    const rows = Array.isArray(data) ? data : [];
+    const targetColumns = Array.isArray(columns) && columns.length > 0
+        ? columns
+        : Object.keys(rows[0] || {});
+    if (targetColumns.length === 0) return '';
+
+    const sensitiveSet = new Set((sensitiveColumns || []).map(item => item.column || item));
+    const lines = [targetColumns.map(escapeCsvCell).join(',')];
+
+    rows.forEach(row => {
+        const line = targetColumns.map(column => {
+            if (sensitiveSet.has(column)) {
+                return escapeCsvCell(maskLabel);
+            }
+            const raw = row?.[column];
+            if (raw === null || raw === undefined) return '';
+            if (typeof raw === 'number' || typeof raw === 'boolean') {
+                return escapeCsvCell(raw);
+            }
+            return escapeCsvCell(redactSensitiveText(raw, sensitiveValues));
+        }).join(',');
+        lines.push(line);
+    });
+
+    return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
 export function fingerprintAIContext(value) {
     const source = typeof value === 'string' ? value : JSON.stringify(value);
     let hash = 2166136261;

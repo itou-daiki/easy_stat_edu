@@ -500,6 +500,34 @@ test.describe('AI support UI and context', () => {
         await expect(page.locator('#ai-assist-output')).toContainText('AI用テキストをコピー');
     });
 
+    test('downloads a full masked CSV with one click for attaching in ChatGPT', async ({ page }) => {
+        await loadDemoData(page);
+        await openCorrelationResults(page);
+        await openAIPanel(page);
+
+        const downloadButton = page.locator('#ai-download-masked-csv-btn');
+        await expect(downloadButton).toBeVisible();
+        await expect(downloadButton).toBeEnabled();
+
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            downloadButton.click()
+        ]);
+        expect(download.suggestedFilename()).toBe('easystat_masked_dataset.csv');
+        const downloadPath = await download.path();
+        const csvText = fs.readFileSync(downloadPath, 'utf8');
+        // UTF-8 BOM付きで、ヘッダー行＋全データ行が含まれる
+        expect(csvText.startsWith('\uFEFF')).toBe(true);
+        const lines = csvText.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+        expect(lines.length).toBeGreaterThan(10);
+        expect(lines[0]).toContain('ID,数学,英語');
+        // 機微情報候補（ID列）はマスクされ、数値データは保持される
+        expect(lines[1]).toContain('[機微情報の可能性により非表示]');
+        expect(lines[1]).toContain(',78,');
+        await expect(page.locator('#ai-assist-output')).toContainText('マスク済みCSVを保存しました');
+        await expect(page.locator('#ai-assist-output')).toContainText('ドラッグ＆ドロップ');
+    });
+
     test('does not include open KWIC excerpts unless raw text is explicitly enabled', async ({ page }) => {
         test.setTimeout(60000);
         await loadDemoData(page);
