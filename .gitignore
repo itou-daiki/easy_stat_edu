@@ -4,6 +4,8 @@ node_modules/
 # Test outputs
 playwright-report/
 test-results/
+test-results */
+output/
 test_output.txt
 debug_log.txt
 /dummy_support.csv
@@ -34,8 +36,13 @@ anova_log.txt
 /AGENTS.md
 /CLAUDE.md
 /.agent/
+/.claude/
 /.cursor/
+/.impeccable/
 /.serena/
+.omc/
+.playwright-cli/
+.playwright-mcp/
 
 # ECC temp files (everything-claude-code clone)
 .temp_ecc/
