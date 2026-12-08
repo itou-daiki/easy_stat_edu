@@ -303,7 +303,9 @@ test.describe('JP / English 表示モード', () => {
         await expect(page.locator('.ai-assist-panel')).toBeVisible();
         await page.locator('.ai-context-settings summary').click();
         await expect(page.locator('#ai-assist-status'))
-            .toContainText('copy AI-ready text to paste into another generative AI service');
+            .toContainText('ask ChatGPT for an interpretation or copy AI-ready text');
+        await expect(page.locator('#ai-open-chatgpt-btn'))
+            .toContainText('Interpret in ChatGPT');
         await page.locator('#ai-preview-context-btn').click();
         await expect(page.locator('#ai-context-summary')).toContainText('Analysis: Correlation analysis');
         await expect(page.locator('#ai-preview-context-btn')).toContainText('Close AI content preview');

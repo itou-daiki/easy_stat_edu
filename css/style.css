@@ -2161,10 +2161,6 @@ html[lang="en"] .feature-card-requirement::before {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
 
-    .ai-assist-actions #ai-copy-context-btn {
-        grid-column: 1 / -1;
-    }
-
     .ai-context-settings-body {
         grid-template-columns: 1fr;
     }

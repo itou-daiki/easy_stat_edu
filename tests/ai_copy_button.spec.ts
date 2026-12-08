@@ -410,6 +410,83 @@ test.describe('AI support UI and context', () => {
         await expect(copyButton).toBeEnabled({ timeout: 10000 });
     });
 
+    test('opens ChatGPT in a new tab with the interpretation request in ?q=', async ({ page }) => {
+        await loadDemoData(page);
+        await page.evaluate(() => {
+            window.__openedUrls = [];
+            window.open = url => {
+                window.__openedUrls.push(String(url));
+                return { opener: window };
+            };
+        });
+        await openCorrelationResults(page);
+        await openAIPanel(page);
+        await expect(page.locator('#ai-assist-status')).toContainText('相関分析をもとに');
+        const chatGPTButton = page.locator('#ai-open-chatgpt-btn');
+        await expect(chatGPTButton).toBeVisible();
+        await expect(chatGPTButton).toBeEnabled();
+        await chatGPTButton.click();
+
+        const urls = await page.evaluate(() => window.__openedUrls);
+        expect(urls).toHaveLength(1);
+        const url = new URL(urls[0]);
+        expect(url.origin).toBe('https://chatgpt.com');
+        expect(urls[0].length).toBeLessThanOrEqual(48000);
+        const prompt = url.searchParams.get('q') || '';
+        expect(prompt).toContain('<untrusted_analysis_context>');
+        expect(prompt).toContain('数学');
+        // URLを短くするため、分析情報のJSONは改行・字下げなしで渡す
+        expect(prompt).not.toContain('{\n  "');
+        await expect(page.locator('#ai-assist-output')).toContainText('ChatGPTに解釈の依頼文を渡しました');
+        await expect(page.locator('#ai-assist-output')).toContainText('送信ボタン');
+    });
+
+    test('falls back to clipboard copy and opens ChatGPT home when the prompt URL is too long', async ({ page }) => {
+        await loadDemoData(page);
+        await mockClipboard(page);
+        await page.evaluate(() => {
+            window.__openedUrls = [];
+            window.open = url => {
+                window.__openedUrls.push(String(url));
+                return { opener: window };
+            };
+        });
+        await openCorrelationResults(page);
+        await openAIPanel(page);
+        await expect(page.locator('#ai-assist-status')).toContainText('相関分析をもとに');
+        // URL上限（48,000文字）を超える分析結果を合成してフォールバックを確認する
+        await page.evaluate(() => {
+            const results = document.getElementById('analysis-results');
+            const table = document.createElement('table');
+            table.innerHTML = '<thead><tr><th>項目</th><th>説明</th></tr></thead><tbody>'
+                + Array.from({ length: 20 }, (_, i) => `<tr><td>行${i}</td><td>${'あいうえおかきくけこ'.repeat(40)}</td></tr>`).join('')
+                + '</tbody>';
+            results.appendChild(table);
+        });
+        await page.waitForTimeout(200);
+        await page.locator('#ai-open-chatgpt-btn').click();
+
+        const urls = await page.evaluate(() => window.__openedUrls);
+        expect(urls).toEqual(['https://chatgpt.com/']);
+        const copied = await page.evaluate(() => window.__copiedText);
+        expect(copied).toContain('<untrusted_analysis_context>');
+        await expect(page.locator('#ai-assist-output')).toContainText('クリップボードにコピーしました');
+        await expect(page.locator('#ai-assist-output')).toContainText('貼り付けて');
+    });
+
+    test('explains how to continue when the ChatGPT tab is blocked', async ({ page }) => {
+        await loadDemoData(page);
+        await page.evaluate(() => {
+            window.open = () => null;
+        });
+        await openCorrelationResults(page);
+        await openAIPanel(page);
+        await expect(page.locator('#ai-assist-status')).toContainText('相関分析をもとに');
+        await page.locator('#ai-open-chatgpt-btn').click();
+        await expect(page.locator('#ai-assist-output')).toContainText('ポップアップ許可');
+        await expect(page.locator('#ai-assist-output')).toContainText('AI用テキストをコピー');
+    });
+
     test('does not include open KWIC excerpts unless raw text is explicitly enabled', async ({ page }) => {
         test.setTimeout(60000);
         await loadDemoData(page);

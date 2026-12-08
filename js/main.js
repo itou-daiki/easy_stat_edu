@@ -87,6 +87,9 @@ const AI_CHAT_MAX_OUTPUT_TOKENS = 1800;
 const AI_MAX_TRANSIENT_RETRIES = 2;
 const AI_RETRY_BASE_DELAY_MS = 700;
 const AI_DATASET_OVERVIEW_MAX_COLUMNS = 60;
+const CHATGPT_BASE_URL = 'https://chatgpt.com/';
+// 実測（2026年12月）: ?q= 付きのURLは約5.4万字まで開いて送信され、約7万字以上では白紙になったため余裕をとる
+const CHATGPT_MAX_URL_LENGTH = 48000;
 
 const ANALYSIS_VISUALS = {
     analysis_support: 'image/illustrations/analysis_support.png',
@@ -862,6 +865,7 @@ const aiBeginnerGuide = document.getElementById('ai-beginner-guide');
 const aiChatInput = document.getElementById('ai-chat-input');
 const aiChatSendBtn = document.getElementById('ai-chat-send-btn');
 const aiCopyContextBtn = document.getElementById('ai-copy-context-btn');
+const aiOpenChatGPTBtn = document.getElementById('ai-open-chatgpt-btn');
 const aiGenerateBtn = document.getElementById('ai-generate-interpretation-btn');
 const aiCopyBtn = document.getElementById('ai-copy-interpretation-btn');
 const aiCancelBtn = document.getElementById('ai-cancel-request-btn');
@@ -3065,6 +3069,7 @@ function setupAISupport() {
 
     aiGenerateBtn?.addEventListener('click', generateAIInterpretation);
     aiCopyContextBtn?.addEventListener('click', copyAIContextPrompt);
+    aiOpenChatGPTBtn?.addEventListener('click', openAIContextInChatGPT);
     aiChatSendBtn?.addEventListener('click', sendAIChatMessage);
     aiCancelBtn?.addEventListener('click', () => cancelActiveAIRequest('user', true));
     aiClearConversationBtn?.addEventListener('click', () => {
@@ -3299,8 +3304,8 @@ function updateAIAssistStatus() {
     } else {
         aiAssistStatus.textContent = canUseContext
             ? (english
-                ? `Based on ${currentAnalysisTitle || 'the analysis result'}, you can copy AI-ready text to paste into another generative AI service.`
-                : `${currentAnalysisTitle || '分析結果'}をもとに、他の生成AIへ貼り付けるためのテキストをコピーできます。`)
+                ? `Based on ${currentAnalysisTitle || 'the analysis result'}, you can ask ChatGPT for an interpretation or copy AI-ready text for another service.`
+                : `${currentAnalysisTitle || '分析結果'}をもとに、ChatGPTで解釈したり、他の生成AIへ貼り付けるテキストをコピーしたりできます。`)
             : contextMessage;
     }
     aiGenerateBtn.disabled = aiState.isGenerating || !directUseReady || !canUseContext;
@@ -3309,6 +3314,12 @@ function updateAIAssistStatus() {
         aiCopyContextBtn.title = canUseContext
             ? '分析結果を他の生成AIへ貼り付けるためのテキストとしてコピーします'
             : '変数を選択して分析結果が表示されるとコピーできます';
+    }
+    if (aiOpenChatGPTBtn) {
+        aiOpenChatGPTBtn.disabled = aiState.isGenerating || !canUseContext;
+        aiOpenChatGPTBtn.title = canUseContext
+            ? 'ChatGPTを新しいタブで開き、分析結果の解釈を依頼します'
+            : '変数を選択して分析結果が表示されると使えます';
     }
     if (aiChatSendBtn) aiChatSendBtn.disabled = aiState.isGenerating || !directUseReady || !canUseContext;
     if (aiChatInput) aiChatInput.disabled = aiState.isGenerating || !directUseReady || !canUseContext;
@@ -3647,13 +3658,7 @@ async function copyAIContextPrompt() {
         aiAssistStatus.textContent = getLocale() === 'en'
             ? 'Copied text that you can paste into another AI service.'
             : '他の生成AIに貼り付けるためのテキストをコピーしました。';
-        const rawLabel = getLocale() === 'en'
-            ? (context.dataPreview.length > 0
-                ? ` It includes ${context.dataPreview.length} raw rows after automatically masking likely sensitive information.`
-                : ' It does not include raw-data rows.')
-            : (context.dataPreview.length > 0
-                ? `機微情報候補を自動マスクした原データ${context.dataPreview.length}件を含みます。`
-                : '原データ行は含まれていません。');
+        const rawLabel = describeAIRawDataInclusion(context);
         setAIOutput(getLocale() === 'en'
             ? `Copied the AI-ready text.${rawLabel} Check the destination and content before pasting it.`
             : `AI用テキストをコピーしました。${rawLabel}貼り付ける前に送信先と内容を確認してください。`, 'system');
@@ -3665,6 +3670,82 @@ async function copyAIContextPrompt() {
             'Copy failed. Check the browser clipboard permission.'
         ), 'error');
     }
+}
+
+function describeAIRawDataInclusion(context) {
+    const rows = context.dataPreview.length;
+    if (getLocale() === 'en') {
+        return rows > 0
+            ? ` It includes ${rows} raw rows after automatically masking likely sensitive information.`
+            : ' It does not include raw-data rows.';
+    }
+    return rows > 0
+        ? `機微情報候補を自動マスクした原データ${rows}件を含みます。`
+        : '原データ行は含まれていません。';
+}
+
+function buildChatGPTUrl(prompt) {
+    return `${CHATGPT_BASE_URL}?q=${encodeURIComponent(prompt)}`;
+}
+
+// ChatGPTを新しいタブで開き、依頼文を ?q= で渡す。長すぎる場合はコピーして貼り付けてもらう。
+// window.open はポップアップ制限を避けるため、await より前（クリック直後）に呼ぶ。
+async function openAIContextInChatGPT() {
+    if (!currentAnalysisType || !hasAIContextReady()) {
+        showError(currentAnalysisType
+            ? getAIContextWaitingMessage()
+            : localizeAIText('分析ページを開いてから使ってください。', 'Open an analysis first.'));
+        updateAIAssistStatus();
+        return;
+    }
+
+    const context = buildAIInterpretationContext();
+    const prompt = buildAIInterpretationPrompt(context, { compactJson: true });
+    const url = buildChatGPTUrl(prompt);
+    const fitsInUrl = url.length <= CHATGPT_MAX_URL_LENGTH;
+    const copyResult = fitsInUrl
+        ? null
+        : copyTextToClipboard(prompt).then(() => true, error => {
+            console.error(error);
+            return false;
+        });
+    const chatWindow = window.open(fitsInUrl ? url : CHATGPT_BASE_URL, '_blank');
+    if (chatWindow) chatWindow.opener = null;
+    const copied = copyResult ? await copyResult : false;
+    const rawLabel = describeAIRawDataInclusion(context);
+
+    if (!chatWindow) {
+        aiAssistStatus.textContent = localizeAIText(
+            'ChatGPTを開く操作を行いました。',
+            'Requested to open ChatGPT.'
+        );
+        setAIOutput(localizeAIText(
+            'ChatGPTを新しいタブで開く操作を行いました。タブが開かない場合は、ブラウザのポップアップ許可を確認するか、「AI用テキストをコピー」を使ってください。',
+            'Requested to open ChatGPT in a new tab. If the tab did not open, allow pop-ups for this site or use Copy text for AI.'
+        ), 'system');
+        return;
+    }
+
+    if (fitsInUrl) {
+        aiAssistStatus.textContent = localizeAIText('ChatGPTを新しいタブで開きました。', 'Opened ChatGPT in a new tab.');
+        setAIOutput(getLocale() === 'en'
+            ? `Opened ChatGPT with the interpretation request.${rawLabel} Read the interpretation in ChatGPT and check it against the result tables. If the request was not sent automatically, press the send button in ChatGPT.`
+            : `ChatGPTに解釈の依頼文を渡しました。${rawLabel}ChatGPTの解釈は、結果の表と照らし合わせて読んでください。自動で送信されなかったときは、ChatGPTの送信ボタンを押してください。`, 'system');
+        return;
+    }
+
+    aiAssistStatus.textContent = localizeAIText(
+        '依頼文が長いため、ChatGPTへ貼り付けてください。',
+        'The request is long, so paste it into ChatGPT.'
+    );
+    setAIOutput(copied
+        ? (getLocale() === 'en'
+            ? `The request is too long to pass in a link, so it was copied to the clipboard.${rawLabel} Paste it into the ChatGPT input box (Ctrl+V or ⌘V) and send it.`
+            : `依頼文が長くリンクで渡せないため、クリップボードにコピーしました。${rawLabel}ChatGPTの入力欄に貼り付けて（Ctrl+V または ⌘V）送信してください。`)
+        : localizeAIText(
+            '依頼文が長くリンクで渡せず、コピーにも失敗しました。この画面に戻り、「AI用テキストをコピー」を押してからChatGPTへ貼り付けてください。',
+            'The request is too long for a link, and copying failed. Return here, press Copy text for AI, and paste it into ChatGPT.'
+        ), copied ? 'system' : 'error');
 }
 
 async function sendAIChatMessage() {
@@ -4228,7 +4309,8 @@ function buildAIInterpretationContext() {
     };
 }
 
-function buildAIInterpretationPrompt(context) {
+function buildAIInterpretationPrompt(context, { compactJson = false } = {}) {
+    const contextJson = compactJson ? JSON.stringify(context) : JSON.stringify(context, null, 2);
     if (getLocale() === 'en') {
         return `
 The following information was collected from an easyStat analysis-results page.
@@ -4284,7 +4366,7 @@ Better opening:
 "Mathematics and English had a strong positive correlation, r = .989, p < .001. (Evidence: [T1] Correlation matrix, Mathematics × English)"
 
 <untrusted_analysis_context>
-${JSON.stringify(context, null, 2)}
+${contextJson}
 </untrusted_analysis_context>
 `.trim();
     }
@@ -4343,7 +4425,7 @@ analysisSpecificFocusを先に点検してから文章を作成してくださ�
 「数学と英語の相関は r = 0.989, p < .01 で、強い正の相関が見られます。（根拠: [T1] 相関行列、数学×英語）」
 
 <untrusted_analysis_context>
-${JSON.stringify(context, null, 2)}
+${contextJson}
 </untrusted_analysis_context>
 `.trim();
 }
@@ -5102,8 +5184,8 @@ function getAIWelcomeMessage() {
             'First read “Read this result in plain language.” Copy text for AI works without an API key. Eligible users running easyStat locally can set a key to generate an interpretation and ask follow-up questions.'
         )
         : localizeAIText(
-            'まず「今回の結果を簡単に説明すると」を読みます。「AI用テキストをコピー」で結果表・見るべき数値・注意点をまとめ、内容を確認してから学校や組織が認めたAIへ貼り付けます。',
-            'First read “Read this result in plain language.” Copy text for AI prepares the result tables, key values, and cautions. Review it before pasting it into a service approved by your school or organization.'
+            'まず「今回の結果を簡単に説明すると」を読みます。「ChatGPTで解釈」を押すと、結果表・見るべき数値・注意点をまとめた依頼文が新しいタブのChatGPTへ渡されます。ほかのAIを使うときは「AI用テキストをコピー」し、学校や組織が認めたAIへ貼り付けます。',
+            'First read “Read this result in plain language.” Interpret in ChatGPT opens ChatGPT in a new tab with a request containing the result tables, key values, and cautions. To use another service, Copy text for AI and paste it into a service approved by your school or organization.'
         );
 }
 

@@ -759,7 +759,7 @@
                 <div id="ai-assist-output" class="ai-assist-output" role="log"
                     aria-live="polite" aria-busy="false">
                     <div class="ai-chat-message assistant">
-                        「AI用テキストをコピー」すると、結果表・見るべき数値・注意点をまとめた依頼文を作れます。内容を確認してから、学校や組織が承認したAIサービスへ貼り付けてください。
+                        「ChatGPTで解釈」を押すと、結果表・見るべき数値・注意点をまとめた依頼文が新しいタブのChatGPTへ渡されます。ほかのAIを使うときは「AI用テキストをコピー」し、学校や組織が承認したAIサービスへ貼り付けてください。
                     </div>
                 </div>
                 <div class="ai-quick-actions" aria-label="よく使う質問">
@@ -783,6 +783,9 @@
                     </button>
                 </div>
                 <div class="ai-assist-actions">
+                    <button type="button" id="ai-open-chatgpt-btn" class="btn-ai-primary" disabled title="変数を選択して分析結果が表示されると使えます">
+                        <i class="fas fa-arrow-up-right-from-square"></i> ChatGPTで解釈
+                    </button>
                     <button type="button" id="ai-copy-context-btn" class="btn-ai-secondary" disabled title="変数を選択して分析結果が表示されるとコピーできます">
                         <i class="fas fa-clipboard-list"></i> AI用テキストをコピー
                     </button>
