@@ -28,6 +28,7 @@ import {
     findUnsupportedNumericalClaims,
     fingerprintAIContext,
     formatStructuredInterpretation,
+    getAvailableEasyStatFeatures,
     getFriendlyGeminiError,
     getGeminiModelLabel,
     normalizeAIAnswerText,
@@ -4461,7 +4462,8 @@ function buildAIInterpretationContext(options = {}) {
             nonSensitiveVariables
         ),
         analysisResultTables,
-        analysisResults: redactSensitiveText(extractAnalysisResultText(), sensitiveValues)
+        analysisResults: redactSensitiveText(extractAnalysisResultText(), sensitiveValues),
+        availableEasyStatFeatures: getAvailableEasyStatFeatures(getLocale())
     };
 }
 
@@ -4511,7 +4513,7 @@ Rules:
 - The first conclusion must answer the investigation question in one sentence before explaining the method
 - researchPurpose is the user's own research purpose. When it is provided, answer it directly; if the analysis does not fit the purpose (wrong comparison, variables, or method), say so
 - Use analysis.rationale to explain what the analysis was for and why this method was chosen; when assumptionChecks exist, briefly cite the normality or expected-count results that decided the method
-- Base "What to do next" on researchPurpose and datasetOverview: propose analyses that move the research purpose forward, naming concrete columns from datasetOverview.columns (including unused ones) and the easyStat feature to use
+- Base "What to do next" on researchPurpose, datasetOverview, and availableEasyStatFeatures: propose only analyses that exist in availableEasyStatFeatures (never suggest unimplemented methods), naming concrete columns from datasetOverview.columns (including unused ones) and the exact easyStat feature name
 - For every next step, avoid vague advice such as "consider another analysis"; specify the table, graph, setting, or data field and a decision criterion
 - If a JSON Schema is supplied, follow it exactly and use Checked, Needs attention, or Not available from this screen for validityChecks.status
 - If this text is pasted into an AI without a JSON Schema, use the six Markdown headings above with concise bullets
@@ -4573,7 +4575,7 @@ analysisSpecificFocusを先に点検してから文章を作成してくださ�
 - 1つ目の結論は、分析方法の説明より先に探究の問いへ1文で答える
 - researchPurposeは利用者が書いた研究の目的・問いである。書かれている場合は、その問いへの答えとして結論を書く。分析の比較対象・変数・手法が目的に合っていない場合は、そのことを指摘する
 - analysis.rationaleを使い、何のためにどの分析をなぜ選んだかを踏まえて説明する。assumptionChecksがある場合は、手法を決めた正規性の検定や期待度数の結果に短く触れる
-- 「次にすること」はresearchPurposeとdatasetOverviewに基づき、研究の目的を前に進める分析を、datasetOverview.columnsの具体的な列名（今回使っていない列を含む）とeasyStatの機能名で提案する
+- 「次にすること」はresearchPurpose、datasetOverview、availableEasyStatFeaturesに基づき、必ずavailableEasyStatFeaturesに含まれるeasyStatの実装済み機能だけを提案し（未実装の手法は提案しない）、datasetOverview.columnsの具体的な列名（今回使っていない列を含む）とeasyStatの機能名で示す
 - 「追加分析を検討する」のような曖昧な提案を避け、表・グラフ・設定・データ列のどこを見るかと判断条件を示す
 - JSON Schemaが指定されている場合はその形式に厳密に従う
 - JSON Schemaがない生成AIへ貼り付けられた場合は、上記6項目をMarkdown見出しと箇条書きで出力する

@@ -659,6 +659,63 @@ export function buildMaskedDatasetCsv(
     return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
+// easyStatに実装されている全23機能の一覧（AIが未実装の手法を提案しないようコンテキストへ渡す）
+const EASYSTAT_FEATURES_JA = [
+    '分析サポーター',
+    'データ加工・整形',
+    'データ結合',
+    '因子得点算出',
+    '探索的データ分析 (EDA)',
+    'クロス集計',
+    '相関分析（ピアソン・スピアマン）',
+    't検定（対応なし・対応あり・1サンプル）',
+    '一要因分散分析（対応なし・対応あり）',
+    '二要因分散分析（対応なし・混合・対応あり）',
+    'マン・ホイットニーのU検定',
+    'クラスカル・ウォリス検定',
+    'ウィルコクソンの符号付順位検定',
+    'マクネマー検定',
+    'カイ二乗検定',
+    'フィッシャーの正確確率検定',
+    '単回帰分析',
+    '重回帰分析',
+    'ロジスティック回帰分析',
+    '因子分析',
+    '主成分分析 (PCA)',
+    '時系列データ分析',
+    'テキストマイニング'
+];
+
+const EASYSTAT_FEATURES_EN = [
+    'Analysis supporter',
+    'Data processing & cleaning',
+    'Data merge',
+    'Factor score calculation',
+    'Exploratory data analysis (EDA)',
+    'Cross-tabulation',
+    'Correlation analysis (Pearson & Spearman)',
+    't-test (independent, paired, one-sample)',
+    'One-way ANOVA (between-subjects & repeated-measures)',
+    'Two-way ANOVA (between, mixed, repeated)',
+    'Mann-Whitney U test',
+    'Kruskal-Wallis test',
+    'Wilcoxon signed-rank test',
+    'McNemar test',
+    'Chi-square test',
+    "Fisher's exact test",
+    'Simple linear regression',
+    'Multiple linear regression',
+    'Logistic regression',
+    'Factor analysis',
+    'Principal component analysis (PCA)',
+    'Time-series analysis',
+    'Text mining'
+];
+
+export function getAvailableEasyStatFeatures(language = 'ja') {
+    return language === 'en' ? [...EASYSTAT_FEATURES_EN] : [...EASYSTAT_FEATURES_JA];
+}
+
 export function fingerprintAIContext(value) {
     const source = typeof value === 'string' ? value : JSON.stringify(value);
     let hash = 2166136261;

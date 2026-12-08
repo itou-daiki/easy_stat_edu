@@ -466,6 +466,8 @@ test.describe('AI support UI and context', () => {
         expect(contextMatch).toBeTruthy();
         const parsedContext = JSON.parse(contextMatch[1]);
         expect(parsedContext.privacy.rawDataIncluded).toBe(true);
+        expect(parsedContext.availableEasyStatFeatures).toHaveLength(23);
+        expect(parsedContext.availableEasyStatFeatures).toContain('テキストマイニング');
         expect(parsedContext.dataPreview).toHaveLength(5);
         expect(parsedContext.dataPreview[0].数学).toBe(78);
         expect(parsedContext.dataPreview[0]).not.toHaveProperty('感想');

@@ -310,6 +310,8 @@ test.describe('Beginner mode (guided analysis)', () => {
         const match = prompt.match(/<untrusted_dataset_overview>\n([\s\S]*)\n<\/untrusted_dataset_overview>/);
         expect(match).toBeTruthy();
         const payload = JSON.parse(match![1]);
+        expect(payload.availableEasyStatFeatures).toHaveLength(23);
+        expect(payload.availableEasyStatFeatures).toContain('カイ二乗検定');
         expect(payload.dataPreview).toHaveLength(5);
         expect(payload.dataPreview[0].ID).toContain('非表示');
         expect(payload.columns.some((col: { name: string }) => col.name === '数学')).toBe(true);
