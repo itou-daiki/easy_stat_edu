@@ -14,17 +14,17 @@ async function boot(page) {
 }
 
 test.describe('Redesign layout', () => {
-    // 2026-10 v3: 青いヒーロー面は PC で 180〜240px 程度、スマホでは操作より上を占めすぎないこと
+    // 青いヒーロー帯は PC でスリム（100〜150px 程度）、スマホでも操作より上を占めすぎないこと
     test('hero band is confident on desktop and compact on mobile', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 });
         await boot(page);
         const desktop = await page.locator('.app-bar').evaluate(el => el.getBoundingClientRect().height);
-        expect(desktop).toBeGreaterThanOrEqual(180);
-        expect(desktop).toBeLessThanOrEqual(240);
+        expect(desktop).toBeGreaterThanOrEqual(100);
+        expect(desktop).toBeLessThanOrEqual(150);
 
         await page.setViewportSize({ width: 375, height: 812 });
         const mobile = await page.locator('.app-bar').evaluate(el => el.getBoundingClientRect().height);
-        expect(mobile).toBeLessThanOrEqual(220);
+        expect(mobile).toBeLessThanOrEqual(200);
     });
 
     test('no horizontal page scroll at 375px (home and t-test result)', async ({ page }) => {

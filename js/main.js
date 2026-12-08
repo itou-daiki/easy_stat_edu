@@ -2032,6 +2032,7 @@ async function showAnalysisView(analysisType, options = {}) {
         void typesetMathIn(analysisContent);
         injectAnalysisVisualIfMissing(analysisContent, analysisType);
         injectBeginnerExplanation(analysisContent, analysisType);
+        organizeAnalysisLayout(analysisContent);
         installResultExplanationExpander(analysisContent, analysisType);
         if (options.guided) {
             await applyGuidedAnalysis(analysisContent, options.guided);
@@ -2107,6 +2108,80 @@ function injectAnalysisVisualIfMissing(container, analysisType) {
     const titleBanner = container.querySelector('div[style*="background: #1e90ff"]');
     if (titleBanner) titleBanner.insertAdjacentElement('afterend', figure);
     else container.prepend(figure);
+}
+
+/**
+ * 分析画面のレイアウトを共通ルールで整理する（冪等）：
+ * 1. タイトル＋初学者向け説明（左）とコンパクトな説明イラスト（右）を横並びの .analysis-top-header にまとめる
+ * 2. 変数選択・実行ボタンをファーストビュー直下に置くため、概要・詳説・データ確認の折りたたみを結果エリアの後ろへ移す
+ */
+function organizeAnalysisLayout(container) {
+    if (!container) return;
+
+    const existingHeader = container.querySelector('.analysis-top-header');
+    const visual = container.querySelector('.analysis-visual-hero');
+    const beginnerBox = container.querySelector('details.beginner-explanation-box:not([data-result-beginner-explanation])');
+
+    if (existingHeader) {
+        const mainCol = existingHeader.querySelector('.analysis-top-main');
+        if (mainCol && beginnerBox && beginnerBox.parentElement !== mainCol) {
+            mainCol.appendChild(beginnerBox);
+        }
+        if (visual && visual.parentElement !== existingHeader) {
+            existingHeader.appendChild(visual);
+        }
+        existingHeader.classList.toggle('no-visual', !visual);
+    } else {
+        const titleBanner = container.querySelector('div[style*="background: #1e90ff"]');
+        if (titleBanner && titleBanner.parentElement) {
+            const analysisRoot = titleBanner.parentElement;
+            const header = document.createElement('div');
+            header.className = visual ? 'analysis-top-header' : 'analysis-top-header no-visual';
+
+            const mainCol = document.createElement('div');
+            mainCol.className = 'analysis-top-main';
+
+            analysisRoot.insertBefore(header, titleBanner);
+            mainCol.appendChild(titleBanner);
+            if (beginnerBox) mainCol.appendChild(beginnerBox);
+            header.appendChild(mainCol);
+            if (visual) header.appendChild(visual);
+
+            // 概要・計算式詳説・データ確認が操作欄の前に並んでいる場合、結果エリアの後ろへまとめる
+            const resultsEl = Array.from(analysisRoot.children).find(child =>
+                child.matches('#analysis-results, #results-section')
+            );
+            if (resultsEl && !analysisRoot.querySelector('.analysis-reference-group')) {
+                const siblings = Array.from(analysisRoot.children);
+                const headerIdx = siblings.indexOf(header);
+                const resultsIdx = siblings.indexOf(resultsEl);
+                const between = siblings.slice(headerIdx + 1, resultsIdx);
+                const refBlocks = between.filter(el =>
+                    (el.matches('.collapsible-section.info-sections') || el.matches('[id$="-data-overview"]')) &&
+                    !el.querySelector('.btn-analysis, [id*="btn-container"]')
+                );
+                const remainingControls = between.filter(el => !refBlocks.includes(el));
+                if (refBlocks.length > 0 && remainingControls.length > 0) {
+                    const refGroup = document.createElement('section');
+                    refGroup.className = 'analysis-reference-group';
+                    refGroup.setAttribute('aria-label', localizeAIText('分析の解説・データ確認', 'Analysis guide & data overview'));
+                    const heading = document.createElement('h4');
+                    heading.className = 'analysis-reference-heading';
+                    heading.textContent = localizeAIText('分析の解説・データ確認', 'Analysis guide & data overview');
+                    refGroup.appendChild(heading);
+                    refBlocks.forEach(block => refGroup.appendChild(block));
+                    resultsEl.insertAdjacentElement('afterend', refGroup);
+                }
+            }
+        }
+    }
+
+    const refHeading = container.querySelector('.analysis-reference-heading');
+    if (refHeading) {
+        const label = localizeAIText('分析の解説・データ確認', 'Analysis guide & data overview');
+        refHeading.textContent = label;
+        refHeading.closest('.analysis-reference-group')?.setAttribute('aria-label', label);
+    }
 }
 
 function getBeginnerExplanation(analysisType) {
@@ -2930,6 +3005,7 @@ function refreshLocalizedAnalysisGuidance() {
     const visual = container.querySelector('.analysis-visual-hero');
     visual?.remove();
     injectAnalysisVisualIfMissing(container, currentAnalysisType);
+    organizeAnalysisLayout(container);
     updateAIAssistStatus();
 }
 
@@ -3699,7 +3775,12 @@ async function openAIContextInChatGPT() {
         return;
     }
 
-    const context = buildAIInterpretationContext();
+    // ChatGPTにはデータの粒度や単位も理解できるよう、機微情報を自動マスクした先頭5行（原データON時は10行）を渡す
+    const context = buildAIInterpretationContext({
+        includeRawPreview: true,
+        rawPreviewLimit: aiState.includeRawPreview ? 10 : 5,
+        includeAllDatasetColumnsInPreview: true
+    });
     const prompt = buildAIInterpretationPrompt(context, { compactJson: true });
     const url = buildChatGPTUrl(prompt);
     const fitsInUrl = url.length <= CHATGPT_MAX_URL_LENGTH;
@@ -4182,7 +4263,7 @@ function appendAIResponseMeta(model, usage = {}, transport = 'interactions') {
     aiAssistOutput.scrollTop = aiAssistOutput.scrollHeight;
 }
 
-function buildAIInterpretationContext() {
+function buildAIInterpretationContext(options = {}) {
     const data = currentData || [];
     const allColumns = Object.keys(data[0] || {});
     const selectedVariables = getAIRelevantColumns(allColumns);
@@ -4197,11 +4278,17 @@ function buildAIInterpretationContext() {
     const nonSensitiveVariables = selectedVariables.filter(column => {
         return !sensitiveColumns.some(item => item.column === column);
     });
-    const includeRawPreview = Boolean(aiState.includeRawPreview);
+    const includeRawPreview = Boolean(options.includeRawPreview ?? aiState.includeRawPreview);
+    const rawPreviewLimit = Number.isInteger(options.rawPreviewLimit) && options.rawPreviewLimit > 0
+        ? options.rawPreviewLimit
+        : 10;
+    const includeAllDatasetColumnsInPreview = Boolean(options.includeAllDatasetColumnsInPreview);
     const analysisTitle = currentAnalysisTitle || getAnalysisTitle(currentAnalysisType);
     const datasetSensitiveColumns = detectSensitiveColumns(data, allColumns);
     const datasetSensitiveValues = collectSensitiveValues(data, datasetSensitiveColumns);
     const overviewColumns = allColumns.slice(0, AI_DATASET_OVERVIEW_MAX_COLUMNS);
+    const previewColumns = includeAllDatasetColumnsInPreview ? overviewColumns : selectedVariables;
+    const previewSensitiveColumns = includeAllDatasetColumnsInPreview ? datasetSensitiveColumns : sensitiveColumns;
     const researchPurpose = redactSensitiveText(getResearchPurpose(), datasetSensitiveValues);
     return {
         researchPurpose: researchPurpose || (getLocale() === 'en'
@@ -4246,8 +4333,8 @@ function buildAIInterpretationContext() {
         explanationLevel: getAIExplanationLevelGuidance(aiState.explanationLevel),
         privacy: {
             rawDataIncluded: includeRawPreview,
-            previewRows: includeRawPreview ? Math.min(data.length, 10) : 0,
-            sensitiveColumns,
+            previewRows: includeRawPreview ? Math.min(data.length, rawPreviewLimit) : 0,
+            sensitiveColumns: previewSensitiveColumns,
             note: includeRawPreview
                 ? (getLocale() === 'en'
                     ? 'Raw rows are included at the user\'s request. Likely sensitive columns, email addresses, phone numbers, and URLs are automatically masked.'
@@ -4257,10 +4344,10 @@ function buildAIInterpretationContext() {
                     : '原データ行と自由記述例は送信対象外です。要約統計量と分析結果だけを使用します。')
         },
         selectedVariables,
-        dataPreview: createSafeDataPreview(data, selectedVariables, {
+        dataPreview: createSafeDataPreview(data, previewColumns, {
             includeRows: includeRawPreview,
-            sensitiveColumns,
-            rowLimit: 10
+            sensitiveColumns: previewSensitiveColumns,
+            rowLimit: rawPreviewLimit
         }),
         dataStructure: {
             rows: data.length,
@@ -4319,17 +4406,19 @@ Follow analysis.reviewProtocol in <untrusted_analysis_context> as the checking o
 
 Required output:
 1. Start with the answer (what the results show)
-2. Values behind that answer
-3. Checks before trusting the result
-4. What this result cannot establish
-5. How to write it in a report
+2. Values behind that answer (evidence)
+3. Discussion: why this result may occur and what it implies
+4. Checks before trusting the result & what this result cannot establish
+5. Logical report writing support (Evidence -> Reasoning -> Claim)
 6. What to do next
 
 Length and structure:
-- Aim for about 500 to 800 words; do not stop at a very short summary
+- Aim for about 600 to 900 words; do not stop at a very short summary
 - Give 2 to 4 bullets under sections 1 through 4
-- Give both a short and a more detailed reporting example
+- Under Discussion, address both (a) plausible reasons/mechanisms and alternative explanations for why this result appeared (clearly separating observed facts from hypotheses) and (b) what can be said from this result for the inquiry question
+- Under Logical report writing support, break down the argument into Evidence (table values), Reasoning (warrant connecting the evidence to the claim), and Claim, then give both a short and a more detailed reporting example
 - Give three concrete actions under What to do next; every action must name where to look in easyStat and what observation means that check is complete
+- When dataPreview rows are provided, use them to understand what each row represents, the units, and the scale of the variables
 
 Rules:
 - Begin every conclusion and key-value evidence field with the matching result-table sourceId, such as [T1], then give the table name, row, variable, and statistic
@@ -4379,17 +4468,19 @@ analysisSpecificFocusを先に点検してから文章を作成してくださ�
 
 出力内容:
 1. まず一言で（結果から言えること）
-2. どの数値を見たか
-3. 結果を信頼する前の確認
-4. ここまでは言えない
-5. レポートへの書き方
+2. どの数値を見たか（根拠）
+3. 考察（なぜその結果になるのか／その結果から何が言えるのか）
+4. 結果を信頼する前の確認と、ここまでは言えないこと
+5. 論理的なレポートへの書き方（根拠 → 理由づけ → 主張）
 6. 次にすること
 
 分量の目安:
 - 全体で900〜1400字程度を目安にし、短すぎる要約で終わらせない
 - 1〜4の各見出しには2〜4個の箇条書きを入れる
-- 「レポート例」には、短いレポート文と少し詳しいレポート文の2種類を書く
+- 「考察」では、(1) なぜその結果になったと考えられるか（背景・要因の仮説や別の解釈の可能性。データから言える事実と推測を明確に分ける）、(2) その結果から何が言えるのか（探究の問いに対する意味や示唆）の両方を必ず書く
+- 「論理的なレポートへの書き方」では、まず「根拠（どの表のどの数値か）」「理由づけ（なぜその根拠からその結論が導けるのかの論理的なつながり）」「主張（問いに対する結論）」の3要素に分けて整理し、それらをつなげた短いレポート文と少し詳しいレポート文（考察つき）の2種類を書く
 - 「次にすること」は具体的な行動を3つ書き、各行動にeasyStatで見る場所と、何を確認できたら終わりかを必ず書く
+- dataPreviewに先頭数行のデータが含まれている場合は、1行が何を表すか・数値の単位や尺度・データの雰囲気を確認したうえで考察や表現に活かす
 
 制約:
 - 各結論・重要数値の根拠は、対応する結果表のsourceId（[T1]など）から書き始め、その後に表名、行名、変数名、統計量を書く

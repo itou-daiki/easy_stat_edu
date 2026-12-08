@@ -435,9 +435,22 @@ test.describe('AI support UI and context', () => {
         const prompt = url.searchParams.get('q') || '';
         expect(prompt).toContain('<untrusted_analysis_context>');
         expect(prompt).toContain('数学');
+        // 論理的な表現補助（根拠→理由づけ→主張）と考察（なぜその結果になるのか／何が言えるのか）の指示を含む
+        expect(prompt).toContain('根拠 → 理由づけ → 主張');
+        expect(prompt).toContain('なぜその結果になるのか');
+        expect(prompt).toContain('その結果から何が言えるのか');
         // URLを短くするため、分析情報のJSONは改行・字下げなしで渡す
         expect(prompt).not.toContain('{\n  "');
+        // ChatGPTへ渡すコンテキストには機微情報をマスクしたデータ先頭5行が含まれる
+        const contextMatch = prompt.match(/<untrusted_analysis_context>\n([\s\S]*)\n<\/untrusted_analysis_context>/);
+        expect(contextMatch).toBeTruthy();
+        const parsedContext = JSON.parse(contextMatch[1]);
+        expect(parsedContext.privacy.rawDataIncluded).toBe(true);
+        expect(parsedContext.dataPreview).toHaveLength(5);
+        expect(parsedContext.dataPreview[0].ID).toContain('非表示');
+        expect(parsedContext.dataPreview[0].数学).toBe(78);
         await expect(page.locator('#ai-assist-output')).toContainText('ChatGPTに解釈の依頼文を渡しました');
+        await expect(page.locator('#ai-assist-output')).toContainText('原データ5件を含みます');
         await expect(page.locator('#ai-assist-output')).toContainText('送信ボタン');
     });
 

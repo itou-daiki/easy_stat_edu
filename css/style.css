@@ -10,10 +10,10 @@
     --ink-2: #374151;          /* 補足本文（10.3:1） */
     --muted: #556070;          /* 注記・キャプション（6.4:1） */
     --paper: #ffffff;          /* 紙面 */
-    --canvas: #f4f8fd;         /* ページ地（ごく淡い青灰） */
-    --tint: #f5f9fe;           /* 控えめな面（表の見出し行など） */
-    --rule: #d8e2ee;           /* 細い罫線（青みの灰） */
-    --rule-strong: #8492a6;    /* 入力欄の枠など強めの罫線（白地 3.2:1） */
+    --canvas: #f5f7fb;         /* ページ地（クリーンな淡い青灰） */
+    --tint: #f8fafd;           /* 控えめな面（表の見出し行など） */
+    --rule: #e2e8f0;           /* 細い罫線（主張しすぎない灰） */
+    --rule-strong: #94a3b8;    /* 入力欄の枠など強めの罫線 */
 
     /* 基調色：ドジャーブルー（Dodger Blue #1e90ff）
        明るい色のため、白地の小さな文字や白文字の背景には同系色の濃いめ（--accent）を使い、
@@ -51,10 +51,10 @@
     /* 形・余白 */
     --radius-sm: 4px;
     --radius: 8px;             /* ボタン・入力欄・選択肢 */
-    --radius-lg: 16px;         /* 紙面（カード） */
-    --radius-btn: 12px;        /* 主要ボタン */
-    --shadow-card: 0 1px 2px rgba(15, 95, 168, 0.06), 0 8px 24px rgba(15, 95, 168, 0.08);  /* 紙面の淡い影 */
-    --shadow-card-hover: 0 2px 4px rgba(15, 95, 168, 0.08), 0 14px 32px rgba(15, 95, 168, 0.14);  /* 押せるカードの hover */
+    --radius-lg: 14px;         /* 紙面（カード） */
+    --radius-btn: 10px;        /* 主要ボタン */
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.05);  /* 紙面の淡い影 */
+    --shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.06), 0 10px 24px rgba(15, 95, 168, 0.1);  /* 押せるカードの hover */
     --ease: cubic-bezier(0.2, 0, 0, 1);
     --dur: 150ms;
     --space-1: 0.25rem;
@@ -100,6 +100,7 @@ body {
     font-size: var(--text-base);
     color: var(--ink);
     line-height: 1.7;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
 }
 
@@ -180,24 +181,36 @@ a:hover {
    右側に散布図と回帰直線をかたどった白い細線（不透明度 8%）を敷く。文字の下には重ねない。
    作者表記のような小さな文字は帯の下（.app-tagline）に置く。 */
 .hero-section {
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-4);
     color: var(--ink);
 }
 
-/* 帯は #main-app の幅を超えて左右いっぱいに伸ばす（横スクロールを生まない box-shadow 方式） */
+/* 帯は #main-app の幅を超えて左右いっぱいに伸ばす（疑似要素で継ぎ目のないフル幅グラデーション） */
 .app-bar {
     position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "brand actions";
-    align-items: end;
-    gap: var(--space-4) var(--space-5);
-    min-height: 13.5rem;
-    padding: 1.25rem 0 2.25rem;
-    background: var(--brand);
-    box-shadow: 0 0 0 100vmax var(--brand);
-    clip-path: inset(0 -100vmax);
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    min-height: 7.25rem;
+    padding: 1.15rem 0 1.35rem;
+    background: transparent;
     color: #fff;
+}
+
+.app-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 100vw;
+    transform: translateX(-50%);
+    background: linear-gradient(125deg, #1565c0 0%, #1e90ff 65%, #3b9eff 100%);
+    z-index: -2;
+    pointer-events: none;
 }
 
 .app-bar::before {
@@ -205,13 +218,13 @@ a:hover {
     position: absolute;
     right: 0;
     bottom: 0;
-    width: min(480px, 46%);
-    height: 220px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='220' viewBox='0 0 480 220' fill='none' stroke='white' stroke-opacity='0.08' stroke-width='1'%3E%3Cpath d='M20 30H470M20 80H470M20 130H470M20 180H470'/%3E%3Cpath d='M20 20V200H470' stroke-opacity='0.08' stroke-width='1.5'/%3E%3Cpath d='M20 30h-6M20 80h-6M20 130h-6M20 180h-6M110 200v6M200 200v6M290 200v6M380 200v6'/%3E%3Cg stroke-width='1.5'%3E%3Ccircle cx='37' cy='155' r='4'/%3E%3Ccircle cx='68' cy='144' r='4'/%3E%3Ccircle cx='93' cy='150' r='4'/%3E%3Ccircle cx='111' cy='151' r='4'/%3E%3Ccircle cx='137' cy='141' r='4'/%3E%3Ccircle cx='163' cy='119' r='4'/%3E%3Ccircle cx='195' cy='143' r='4'/%3E%3Ccircle cx='216' cy='110' r='4'/%3E%3Ccircle cx='250' cy='133' r='4'/%3E%3Ccircle cx='275' cy='102' r='4'/%3E%3Ccircle cx='308' cy='78' r='4'/%3E%3Ccircle cx='332' cy='82' r='4'/%3E%3Ccircle cx='346' cy='70' r='4'/%3E%3Ccircle cx='375' cy='93' r='4'/%3E%3Ccircle cx='399' cy='77' r='4'/%3E%3Ccircle cx='432' cy='58' r='4'/%3E%3C/g%3E%3Cpath d='M30 176L460 66' stroke-width='2' stroke-dasharray='1 0'/%3E%3C/svg%3E") no-repeat right bottom / contain;
+    width: min(420px, 42%);
+    height: 128px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='220' viewBox='0 0 480 220' fill='none' stroke='white' stroke-opacity='0.09' stroke-width='1'%3E%3Cpath d='M20 30H470M20 80H470M20 130H470M20 180H470'/%3E%3Cpath d='M20 20V200H470' stroke-opacity='0.09' stroke-width='1.5'/%3E%3Cg stroke-width='1.5'%3E%3Ccircle cx='37' cy='155' r='4'/%3E%3Ccircle cx='93' cy='150' r='4'/%3E%3Ccircle cx='163' cy='119' r='4'/%3E%3Ccircle cx='216' cy='110' r='4'/%3E%3Ccircle cx='275' cy='102' r='4'/%3E%3Ccircle cx='332' cy='82' r='4'/%3E%3Ccircle cx='399' cy='77' r='4'/%3E%3Ccircle cx='432' cy='58' r='4'/%3E%3C/g%3E%3Cpath d='M30 176L460 66' stroke-width='2'/%3E%3C/svg%3E") no-repeat right bottom / contain;
     pointer-events: none;
 }
 
-/* 文字（キャッチコピー 約 600px）と重なりうる幅では線の飾りを出さない */
+/* 文字と重なりうる幅では線の飾りを出さない */
 @media (max-width: 1199px) {
     .app-bar::before {
         display: none;
@@ -225,30 +238,29 @@ a:hover {
 }
 
 .hero-title {
-    font-size: 3.25rem;    /* 52px 太字の白（大きな文字：帯の上で 3.24:1） */
+    font-size: 2.25rem;    /* 36px 太字の白（スリムで引き締まったロゴ） */
     font-weight: 800;
-    -webkit-text-stroke: 0.035em currentColor;   /* BIZ UDPゴシックは 700 までのため、ロゴだけ線で太らせる */
-    letter-spacing: -0.01em;
-    line-height: 1.1;
+    -webkit-text-stroke: 0.025em currentColor;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
     color: #fff;
 }
 
 .hero-subtitle {
-    margin-top: 0.6rem;
-    font-size: 1.25rem;    /* 20px 太字の白（大きな文字：3.24:1） */
-    font-weight: 700;
-    line-height: 1.5;
-    letter-spacing: 0.02em;
-    color: #fff;
+    margin-top: 0.3rem;
+    font-size: 0.975rem;   /* 15.6px：濃い青グラデーション上で読みやすく1行に収まる */
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: 0.015em;
+    color: rgba(255, 255, 255, 0.94);
     word-break: auto-phrase;
-    text-wrap: balance;
-    max-width: 38rem;      /* 右側の線の飾りと重ならない幅（英語表示では 2 行に折り返す） */
+    max-width: 40rem;
 }
 
 .app-tagline {
     display: flex;
     justify-content: flex-end;
-    padding: var(--space-2) 0 0;
+    padding: 0.35rem 0 0;
 }
 
 .hero-caption {
@@ -259,7 +271,7 @@ a:hover {
 
 .hero-actions {
     grid-area: actions;
-    align-self: start;
+    align-self: center;
     position: relative;
     display: flex;
     align-items: center;
@@ -2265,36 +2277,35 @@ button:hover {
     background: var(--accent-strong);
 }
 
-/* 主要ボタン（ファイルを選択・分析する・各分析の実行）：ドジャーブルーの塗りに 19px 太字の白
-   （大きな文字のため 3.24:1 で可）。hover は #1670c9（5.0:1）、押すとわずかに沈む */
+/* 主要ボタン（ファイルを選択・分析する・各分析の実行）：落ち着いた濃いドジャーブルーと控えめな影 */
 .btn-upload,
 .guided-run-btn,
 .btn-analysis {
-    background: var(--brand);
+    background: var(--accent);
     color: #fff;
     border: 0;
     border-radius: var(--radius-btn);
-    padding: 0.85rem 2rem;
-    font-size: 1.1875rem;
+    padding: 0.72rem 1.55rem;
+    font-size: 1.025rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
     line-height: 1.4;
-    box-shadow: 0 1px 2px rgba(15, 95, 168, 0.2), 0 4px 12px rgba(30, 144, 255, 0.22);
+    box-shadow: 0 1px 2px rgba(15, 95, 168, 0.16), 0 3px 8px rgba(22, 112, 201, 0.18);
     transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform 80ms var(--ease);
 }
 
 .btn-upload:hover:not(:disabled),
 .guided-run-btn:hover:not(:disabled),
 .btn-analysis:hover:not(:disabled) {
-    background: var(--accent);
-    box-shadow: 0 1px 2px rgba(15, 95, 168, 0.22), 0 6px 16px rgba(15, 95, 168, 0.26);
+    background: var(--accent-strong);
+    box-shadow: 0 2px 4px rgba(15, 95, 168, 0.2), 0 6px 14px rgba(15, 95, 168, 0.22);
 }
 
 .btn-upload:active:not(:disabled),
 .btn-analysis:active:not(:disabled),
 .guided-run-btn:active:not(:disabled) {
     transform: translateY(1px);
-    box-shadow: 0 1px 2px rgba(15, 95, 168, 0.2);
+    box-shadow: 0 1px 2px rgba(15, 95, 168, 0.18);
 }
 
 .btn-upload:disabled,
@@ -2303,14 +2314,14 @@ button:hover {
     box-shadow: none;
 }
 
-/* 副ボタン：白地に #1670c9 の文字、2px のドジャーブルー枠 */
+/* 副ボタン：白地に #1670c9 の文字、1.5px の洗練された青枠 */
 .btn-demo,
 .guided-btn:not(.guided-btn-primary) {
     background: var(--paper);
     color: var(--accent);
-    border: 2px solid var(--brand);
+    border: 1.5px solid var(--brand);
     font-weight: 700;
-    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 
 .btn-demo:hover,
@@ -2326,26 +2337,26 @@ button:disabled {
     transform: none;
 }
 
-/* メインアップロードセクション */
+/* メインアップロードセクション（二重枠感を解消してコンパクトに） */
 .upload-section-main {
     background: var(--paper);
     border: 1px solid var(--rule);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
-    padding: var(--space-5) var(--space-6);
-    margin-bottom: var(--space-5);
+    padding: var(--space-4) var(--space-5);
+    margin-bottom: var(--space-4);
 }
 
 /* アップロードエリア */
 .upload-section {
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
 }
 
 .upload-area {
-    border: 1.5px dashed #9cc7f2;
-    border-radius: var(--radius-lg);
-    padding: var(--space-5) var(--space-6);
-    background: #f7fbff;
+    border: 1px dashed #a8d1ff;
+    border-radius: 10px;
+    padding: var(--space-3) var(--space-5) var(--space-4);
+    background: #f8fbff;
     transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease);
     cursor: default;
     position: relative;
@@ -2365,7 +2376,7 @@ button:disabled {
 .data-input-switcher {
     display: flex;
     gap: var(--space-5);
-    margin: 0 0 var(--space-5);
+    margin: 0 0 var(--space-3);
     border-bottom: 1px solid var(--rule);
 }
 
@@ -2730,10 +2741,10 @@ button:disabled {
 
 /* 副次操作（枠線のみ） */
 .btn-demo {
-    min-height: 3.375rem;
-    padding: 0.75rem 1.5rem;
+    min-height: 2.85rem;
+    padding: 0.65rem 1.25rem;
     border-radius: var(--radius-btn);
-    font-size: var(--text-base);
+    font-size: 0.975rem;
     letter-spacing: 0.02em;
 }
 
@@ -3270,12 +3281,17 @@ table tbody tr:hover {
 
 .multiselect-input:focus-within {
     border-color: var(--brand);
+    background: var(--paper);
+    color: var(--ink);
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+    box-shadow: 0 0 0 3px rgba(30, 144, 255, 0.14);
 }
 
 .multiselect-wrapper.active .multiselect-input {
     border-color: var(--brand);
+    background: var(--paper);
+    color: var(--ink);
 }
 
 .multiselect-tags {
@@ -5460,26 +5476,132 @@ table tbody tr:hover {
     border-color: var(--rule) !important;
 }
 
-/* 可視化オプションの帯 */
+/* 可視化オプションの帯（全幅で左揃えに整列） */
 .visualization-controls,
 #analysis-content [style*="background: #f0f9ff"][style*="border: 1px solid #bae6fd"] {
     background: var(--tint) !important;
     border-color: var(--rule) !important;
     border-radius: var(--radius) !important;
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 0 !important;
 }
 
-/* 概要イラストは分析名の見出しの下に、本文の幅いっぱいで置く（図の中の文字を読めるように） */
+/* 分析画面トップ：タイトル＋初学者ガイド（左）とコンパクト図解（右）を横並びに配置 */
+#analysis-content .analysis-top-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 370px);
+    gap: var(--space-5);
+    align-items: start;
+    margin-bottom: var(--space-5);
+    padding-bottom: var(--space-5);
+    border-bottom: 1px solid var(--rule);
+}
+
+#analysis-content .analysis-top-header.no-visual {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+#analysis-content .analysis-top-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+#analysis-content .analysis-top-main > div[style*="background: #1e90ff"] {
+    margin-bottom: 0 !important;
+    padding: var(--space-4) var(--space-5) !important;
+    background: var(--accent-weak) !important;
+    border-left: 4px solid var(--brand) !important;
+    border-radius: var(--radius) !important;
+    box-shadow: none !important;
+}
+
+#analysis-content .analysis-top-main > .beginner-explanation-box {
+    margin: 0;
+}
+
+/* 概要イラストはコンパクトに表示し、クリックで原寸を開けるようにする */
 #analysis-content .analysis-visual-hero {
-    margin: 0 0 var(--space-5);
+    margin: 0;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    background: var(--paper);
+    transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+#analysis-content .analysis-visual-hero:hover {
+    border-color: var(--brand);
+    box-shadow: var(--shadow-card);
+    transform: translateY(-1px);
 }
 
 #analysis-content .analysis-visual-hero a {
     display: block;
+    position: relative;
+}
+
+#analysis-content .analysis-visual-hero img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 220px;
+    object-fit: contain;
+    background: #ffffff;
+}
+
+#analysis-content .analysis-visual-hero figcaption {
+    padding: 0.45rem 0.75rem;
+    font-size: var(--text-xs);
+    color: var(--muted);
+    background: var(--tint);
+    border-top: 1px solid var(--rule);
+    text-align: center;
 }
 
 #analysis-content .analysis-visual-hero a:focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
+}
+
+/* 参考情報（概要・計算式・データ確認）を結果エリアの下にすっきりまとめる */
+#analysis-content .analysis-reference-group {
+    margin-top: var(--space-6);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--rule);
+}
+
+#analysis-content .analysis-reference-heading {
+    font-size: var(--text-sm);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin: 0 0 var(--space-3);
+}
+
+#analysis-content .analysis-reference-group .collapsible-section,
+#analysis-content .analysis-reference-group .info-sections {
+    margin-bottom: var(--space-3) !important;
+}
+
+/* 分析エリア内の白い操作カードの入れ子影を控えめにし、枠線で清潔に整理 */
+#analysis-content > div > div[style*="background: white"][style*="border-radius: 12px"],
+#analysis-content > div > div[style*="background: #fff"][style*="border-radius: 12px"] {
+    box-shadow: none !important;
+    border: 1px solid var(--rule) !important;
+    border-radius: var(--radius) !important;
+}
+
+@media (max-width: 860px) {
+    #analysis-content .analysis-top-header {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-4);
+    }
+
+    #analysis-content .analysis-visual-hero img {
+        max-height: 240px;
+    }
 }
 
 /* データ加工の紫の見出し・タブ */
@@ -5514,16 +5636,16 @@ table tbody tr:hover {
     color: var(--ink) !important;
 }
 
-/* 実行ボタンはどの画面でも同じ藍（色で手法を区別しない） */
+/* 実行ボタンはどの画面でも同じ濃い青（コントラストと統一感を両立） */
 #analysis-content .btn-analysis {
-    background: var(--brand) !important;
-    background-color: var(--brand) !important;
+    background: var(--accent) !important;
+    background-color: var(--accent) !important;
     color: #fff !important;
 }
 
 #analysis-content .btn-analysis:hover:not(:disabled) {
-    background: var(--accent) !important;
-    background-color: var(--accent) !important;
+    background: var(--accent-strong) !important;
+    background-color: var(--accent-strong) !important;
     filter: none;
 }
 

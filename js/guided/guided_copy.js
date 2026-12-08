@@ -283,7 +283,7 @@ export const METHOD_ANALYSIS_TYPE = {
 
 export function getErrorMessage(code) {
     const messages = {
-        no_data: pick('先に、上の「データを読み込む」からデータを読み込んでください。', 'Load data first using the upload area above.'),
+        no_data: pick('先に、上の「データファイルをアップロード」からデータを読み込んでください。', 'Load data first using the upload area above.'),
         need_vars: pick('必要な列をすべて選んでください。', 'Please choose all required columns.'),
         too_few_groups: pick('グループが1つしかありません。2つ以上のグループがある列を選んでください。', 'Only one group was found. Choose a column with two or more groups.'),
         group_too_small: pick('人数が1人以下のグループがあります。各グループに2人以上必要です。', 'Some groups have fewer than two people. Each group needs at least two.'),
