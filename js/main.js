@@ -835,7 +835,7 @@ let aiState = {
     apiKey: localGeminiDirectUseAllowed ? migratedGeminiKey : '',
     keyStorageMode: migratedGeminiKey && localGeminiDirectUseAllowed ? 'memory' : 'none',
     eligibilityConfirmed: false,
-    includeRawPreview: false,
+    includeRawPreview: true,
     explanationLevel: localStorage.getItem(AI_EXPLANATION_LEVEL_STORAGE) || 'standard',
     lastOutput: '',
     isGenerating: false,
@@ -2010,8 +2010,8 @@ function disableCard(card) {
 async function showAnalysisView(analysisType, options = {}) {
     if (currentAnalysisType !== analysisType) {
         resetAIConversation();
-        aiState.includeRawPreview = false;
-        if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = false;
+        aiState.includeRawPreview = true;
+        if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = true;
         aiState.resultFingerprint = '';
         aiState.resultsStale = false;
         aiState.pendingAnalysisRun = false;
@@ -2061,8 +2061,8 @@ window.backToHome = () => {
     currentAnalysisTitle = '';
     currentGuided = null;
     resetAIConversation();
-    aiState.includeRawPreview = false;
-    if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = false;
+    aiState.includeRawPreview = true;
+    if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = true;
     aiState.resultFingerprint = '';
     aiState.resultsStale = false;
     aiState.pendingAnalysisRun = false;
@@ -3793,11 +3793,12 @@ async function openAIContextInChatGPT() {
         return;
     }
 
-    // ChatGPTにはデータの粒度や単位も理解できるよう、機微情報を自動マスクした先頭5行（原データON時は10行）を渡す
+    // 原データ設定（チェックボックス）を厳密に守る。OFFのときは原データ行を送らず、
+    // ONのときも分析に選んだ列のみ（機微列・自由記述列は常に自動マスク）を最大5行に制限して渡す。
     const context = buildAIInterpretationContext({
-        includeRawPreview: true,
-        rawPreviewLimit: aiState.includeRawPreview ? 10 : 5,
-        includeAllDatasetColumnsInPreview: true
+        includeRawPreview: Boolean(aiState.includeRawPreview),
+        rawPreviewLimit: 5,
+        includeAllDatasetColumnsInPreview: false
     });
     const prompt = buildAIInterpretationPrompt(context, { compactJson: true });
     const url = buildChatGPTUrl(prompt);
@@ -3877,7 +3878,7 @@ function downloadMaskedDatasetCsv() {
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 
-    const maskedColumnNames = sensitiveColumns.map(item => item.column);
+    const maskedColumnNames = [...new Set(sensitiveColumns.map(item => item.column))];
     const maskSummary = maskedColumnNames.length > 0
         ? (english
             ? ` Automatically masked columns: ${maskedColumnNames.join(', ')}.`

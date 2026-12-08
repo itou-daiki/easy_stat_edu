@@ -739,12 +739,12 @@
                             </select>
                         </label>
                         <label class="ai-setting-toggle ai-raw-data-toggle" for="ai-include-raw-preview">
-                            <input type="checkbox" id="ai-include-raw-preview"
+                            <input type="checkbox" id="ai-include-raw-preview" checked
                                 aria-describedby="ai-raw-data-warning"
                                 data-visualization-control data-ai-control>
                             <span>機微情報候補を自動マスクした原データ先頭10件を含める</span>
                         </label>
-                        <p id="ai-raw-data-warning">原データを含めなくても、AI用テキストには分析対象列の要約統計量と画面の結果表が入ります。Geminiへ直接接続する場合や、コピー後に外部サービスへ貼り付ける場合は、その内容が送信対象です。自動マスクには見落としがあるため、個人情報や機密情報を含むデータでは原データを含めないでください。この設定は分析を切り替えるとオフに戻ります。</p>
+                        <p id="ai-raw-data-warning">生徒氏名・ID・連絡先などの機微情報候補は自動で非表示にします。オフにすると原データ行を送らず、要約統計量と画面の結果表だけを使います。自由記述に個人名や機密情報が含まれる場合はオフにしてください。</p>
                         <button type="button" id="ai-preview-context-btn" class="btn-ai-secondary"
                             aria-expanded="false" aria-controls="ai-context-preview" disabled>
                             <i class="fas fa-eye"></i> AIに渡す内容を確認

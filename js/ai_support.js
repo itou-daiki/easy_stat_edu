@@ -127,10 +127,23 @@ export const AI_INTERPRETATION_SCHEMA = {
 
 const SENSITIVE_COLUMN_TERMS = [
     'id', 'identifier', 'userid', 'studentid', 'name', 'fullname',
+    'firstname', 'lastname', 'givenname', 'familyname', 'surname',
+    'nickname', 'username', 'account', 'student', 'pupil', 'respondent',
+    'participant', 'guardian', 'parent', 'teacher', 'contact',
     'email', 'mail', 'phone', 'tel', 'mobile', 'address', 'zipcode',
-    '氏名', '名前', '本名', 'メール', '電話', '携帯', '住所', '郵便番号',
-    '学籍番号', '出席番号', '社員番号', '職員番号', '生徒番号',
+    'birthday', 'birthdate', 'dob', 'line', 'sns',
+    '氏名', '名前', '本名', 'ふりがな', 'フリガナ', 'フルネーム',
+    '苗字', '名字', 'ニックネーム', 'ハンドル', 'アカウント',
+    '生徒名', '児童名', '学生名', '回答者', '被験者', '対象者',
+    '保護者', '担任', '教員', '教師', '担当者', '連絡先',
+    'メール', '電話', '携帯', '住所', '郵便番号',
+    '学籍番号', '出席番号', '受験番号', '社員番号', '職員番号', '生徒番号', '学生番号',
     '生年月日', '誕生日', '個人番号', 'マイナンバー'
+];
+
+// 完全一致でのみ機微列名とみなす短い日本語語（誤検出を防ぐ）
+const SENSITIVE_EXACT_COLUMN_TERMS = [
+    '姓', '名', 'かな', 'カナ', '生徒', '児童', '番号'
 ];
 
 const SENSITIVE_VALUE_PATTERNS = [
@@ -504,12 +517,15 @@ export function detectSensitiveColumns(data, columns) {
     return (columns || []).map(column => {
         const normalized = normalizeIdentifier(column);
         const reasons = [];
-        if (SENSITIVE_COLUMN_TERMS.some(term => {
-            const normalizedTerm = normalizeIdentifier(term);
-            const isShortAsciiTerm = /^[a-z0-9]+$/.test(normalizedTerm) && normalizedTerm.length < 4;
-            return normalized === normalizedTerm ||
-                (!isShortAsciiTerm && normalized.includes(normalizedTerm));
-        })) {
+        if (
+            SENSITIVE_EXACT_COLUMN_TERMS.some(term => normalized === normalizeIdentifier(term)) ||
+            SENSITIVE_COLUMN_TERMS.some(term => {
+                const normalizedTerm = normalizeIdentifier(term);
+                const isShortAsciiTerm = /^[a-z0-9]+$/.test(normalizedTerm) && normalizedTerm.length < 4;
+                return normalized === normalizedTerm ||
+                    (!isShortAsciiTerm && normalized.includes(normalizedTerm));
+            })
+        ) {
             reasons.push('列名');
         }
 
@@ -525,6 +541,25 @@ export function detectSensitiveColumns(data, columns) {
                 reasons.push(label);
             }
         });
+
+        // 列名が無害（「列1」「A」など）でも、ほぼ全員が異なる短い文字列を持つ列は
+        // 生徒氏名・学籍番号・コード類の可能性が高いため自動的に機微列として保護する
+        // （句読点や長い文章を含む自由記述列は誤検出しない）
+        if (samples.length >= 5) {
+            const nonNumericStrings = samples.filter(value => {
+                if (typeof value === 'number') return false;
+                const text = String(value).trim();
+                return text !== '' && !/^[+-]?\d+(?:\.\d+)?$/.test(text);
+            });
+            const nonNumericRatio = nonNumericStrings.length / samples.length;
+            const trimmedStrings = nonNumericStrings.map(v => String(v).trim());
+            const uniqueRatio = new Set(trimmedStrings).size / Math.max(1, trimmedStrings.length);
+            const avgLength = trimmedStrings.reduce((sum, s) => sum + s.length, 0) / Math.max(1, trimmedStrings.length);
+            const looksLikeSentence = trimmedStrings.some(s => /[。！？\n]/.test(s));
+            if (nonNumericRatio >= 0.8 && uniqueRatio >= 0.75 && avgLength <= 14 && !looksLikeSentence) {
+                reasons.push('高ユニーク短文字列（氏名・IDの恐れ）');
+            }
+        }
 
         return reasons.length > 0 ? { column, reasons: [...new Set(reasons)] } : null;
     }).filter(Boolean);

@@ -460,7 +460,7 @@ function render() {
             <div class="guided-ai-consult">
                 <div class="guided-ai-consult-copy">
                     <strong>${pick('何から調べればよいか迷ったら', 'Not sure what to investigate first?')}</strong>
-                    <span>${pick('列の一覧と先頭5行（機微情報は自動マスク）をChatGPTに渡し、探究の問いとおすすめの分析を相談できます。', 'Share the column list and first 5 masked rows with ChatGPT to brainstorm inquiry questions and suitable analyses.')}</span>
+                    <span>${pick('列の一覧と先頭5行（生徒氏名・ID・連絡先は常に自動非表示）をChatGPTに渡し、探究の問いとおすすめの分析を相談できます。', 'Share the column list and first 5 rows (student names, IDs, and contacts are always automatically masked) with ChatGPT to brainstorm inquiry questions and suitable analyses.')}</span>
                 </div>
                 <button type="button" id="guided-ask-chatgpt-btn" class="btn-ai-secondary guided-ask-chatgpt-btn">
                     <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>

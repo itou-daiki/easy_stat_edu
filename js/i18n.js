@@ -646,7 +646,7 @@ const ENGLISH_TEXT = new Map([
     ,['標準', 'Standard']
     ,['研究・論文向け（詳しく）', 'Research and publication']
     ,['機微情報候補を自動マスクした原データ先頭10件を含める', 'Include the first 10 raw rows after automatically masking likely sensitive information']
-    ,['原データを含めなくても、AI用テキストには分析対象列の要約統計量と画面の結果表が入ります。Geminiへ直接接続する場合や、コピー後に外部サービスへ貼り付ける場合は、その内容が送信対象です。自動マスクには見落としがあるため、個人情報や機密情報を含むデータでは原データを含めないでください。この設定は分析を切り替えるとオフに戻ります。', 'Even without raw rows, the AI-ready text contains summary statistics and on-screen result tables for the analyzed variables. That content is transmitted only when you connect directly to Gemini or paste the copied text into an external service. Automatic masking can miss sensitive information, so never include raw rows from personal or confidential data. This setting turns off when you switch analyses.']
+    ,['生徒氏名・ID・連絡先などの機微情報候補は自動で非表示にします。オフにすると原データ行を送らず、要約統計量と画面の結果表だけを使います。自由記述に個人名や機密情報が含まれる場合はオフにしてください。', 'Potentially sensitive columns such as student names, IDs, and contact details are automatically masked. Turning this off excludes raw rows and uses only summary statistics and on-screen result tables. Turn it off if free-text fields contain personal or confidential information.']
     ,['AIに渡す内容を確認', 'Preview AI content']
     ,['AIへ渡す内容', 'Content provided to AI']
     ,['Geminiまたはコピー先のAIへ渡す内容を確認します', 'Preview exactly what will be provided to Gemini or another AI service']
