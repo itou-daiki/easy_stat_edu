@@ -490,6 +490,11 @@ function displayVisualization(testResults, groupVar) {
         const plotDiv = document.createElement('div');
         plotDiv.id = plotId;
         plotDiv.className = 'plot-container';
+        if (result.groups.length <= 3) {
+            plotDiv.style.width = result.groups.length <= 2 ? '640px' : '760px';
+            plotDiv.style.maxWidth = '100%';
+            plotDiv.style.margin = '0 auto';
+        }
         plotsContainer.appendChild(plotDiv);
 
         const data = result.groups.map((g, gi) => ({
@@ -500,8 +505,9 @@ function displayVisualization(testResults, groupVar) {
             fillcolor: academicColors.boxFill,
             line: { color: academicColors.palette[gi % academicColors.palette.length] },
             boxpoints: 'all',
-            jitter: 0.3,
-            pointpos: -1.8
+            jitter: 0.25,
+            pointpos: -1.25,
+            width: 0.38
         }));
 
         const title = titleControl.checked ? `分布の比較: ${result.varName}` : '';
@@ -523,7 +529,7 @@ function displayVisualization(testResults, groupVar) {
             },
             showlegend: false,
             margin: { t: 60, b: 80, l: 60, r: 20 },
-            boxmode: 'group',
+            boxgap: 0.25,
             shapes: [],
             annotations: []
         });

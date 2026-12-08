@@ -3165,6 +3165,113 @@ function updatePlotAccessibility(state) {
     }
 }
 
+function computeMedianValue(values) {
+    const nums = (Array.isArray(values) ? values : [])
+        .map(Number)
+        .filter(v => Number.isFinite(v))
+        .sort((a, b) => a - b);
+    if (nums.length === 0) return null;
+    const mid = Math.floor(nums.length / 2);
+    return nums.length % 2 === 0 ? (nums[mid - 1] + nums[mid]) / 2 : nums[mid];
+}
+
+function capturePlotlyDataLabelSnapshots(traces) {
+    return (Array.isArray(traces) ? traces : []).map((trace, index) => ({
+        index,
+        type: trace?.type || 'scatter',
+        mode: trace?.mode,
+        text: trace?.text,
+        textposition: trace?.textposition,
+        texttemplate: trace?.texttemplate
+    }));
+}
+
+function buildBoxMedianDataLabelAnnotations(traces) {
+    const list = [];
+    (Array.isArray(traces) ? traces : []).forEach((trace, idx) => {
+        if (trace?.type !== 'box') return;
+        const yVals = Array.isArray(trace.y) ? trace.y : null;
+        if (!yVals || yVals.length === 0) return;
+
+        // トレースに x カテゴリ配列がある場合はカテゴリごとに中央値を算出
+        if (Array.isArray(trace.x) && trace.x.length === yVals.length) {
+            const grouped = new Map();
+            trace.x.forEach((cat, i) => {
+                if (!grouped.has(cat)) grouped.set(cat, []);
+                grouped.get(cat).push(yVals[i]);
+            });
+            grouped.forEach((vals, cat) => {
+                const mdn = computeMedianValue(vals);
+                if (mdn === null) return;
+                list.push({
+                    x: cat,
+                    y: mdn,
+                    text: `Mdn=${mdn.toFixed(2)}`,
+                    showarrow: false,
+                    yshift: 12,
+                    font: { size: 11, color: '#17202c', family: CHART_FONT_FAMILY },
+                    bgcolor: 'rgba(255, 255, 255, 0.82)',
+                    borderpad: 2,
+                    meta: { easyStatDataLabel: true }
+                });
+            });
+            return;
+        }
+
+        const mdn = computeMedianValue(yVals);
+        if (mdn === null) return;
+        const xVal = trace.name ?? idx;
+        list.push({
+            x: xVal,
+            y: mdn,
+            text: `Mdn=${mdn.toFixed(2)}`,
+            showarrow: false,
+            yshift: 12,
+            font: { size: 11, color: '#17202c', family: CHART_FONT_FAMILY },
+            bgcolor: 'rgba(255, 255, 255, 0.82)',
+            borderpad: 2,
+            meta: { easyStatDataLabel: true }
+        });
+    });
+    return list;
+}
+
+function applyPlotlyTraceDataLabels(plot, snapshots, visible) {
+    if (!plot?.data || !Array.isArray(snapshots) || !window.Plotly?.restyle) return;
+    snapshots.forEach(snap => {
+        const trace = plot.data[snap.index];
+        if (!trace) return;
+        const type = snap.type;
+        if (type === 'heatmap') {
+            if (snap.texttemplate !== undefined || snap.text !== undefined) {
+                window.Plotly.restyle(plot, {
+                    texttemplate: visible ? (snap.texttemplate ?? '%{text}') : ''
+                }, [snap.index]);
+            }
+            return;
+        }
+        if (type === 'bar' || type === 'pie' || type === 'histogram') {
+            if (snap.text !== undefined || snap.texttemplate !== undefined || snap.textposition !== undefined) {
+                window.Plotly.restyle(plot, {
+                    textposition: visible ? (snap.textposition ?? 'auto') : 'none'
+                }, [snap.index]);
+            } else if (type === 'bar') {
+                window.Plotly.restyle(plot, {
+                    texttemplate: visible ? '%{y}' : '',
+                    textposition: visible ? 'auto' : 'none'
+                }, [snap.index]);
+            }
+            return;
+        }
+        if (type === 'scatter' && typeof snap.mode === 'string' && snap.mode.includes('text')) {
+            const hiddenMode = snap.mode.split('+').filter(part => part !== 'text').join('+') || 'markers';
+            window.Plotly.restyle(plot, {
+                mode: visible ? snap.mode : hiddenMode
+            }, [snap.index]);
+        }
+    });
+}
+
 function applyPlotEditorState(state) {
     const plot = state.target;
     if (!plot?.isConnected || !window.Plotly) return;
@@ -3238,6 +3345,18 @@ function applyPlotEditorState(state) {
 
     if (state.legendCheckbox) {
         update.showlegend = state.legendCheckbox.checked;
+    }
+    if (state.dataLabelsCheckbox) {
+        const showLabels = state.dataLabelsCheckbox.checked;
+        const hasBoxTrace = Array.isArray(plot.data) && plot.data.some(trace => trace?.type === 'box');
+        if (hasBoxTrace) {
+            const kept = annotations.filter(ann => !ann?.meta?.easyStatDataLabel);
+            annotations = showLabels
+                ? [...kept, ...buildBoxMedianDataLabelAnnotations(plot.data)]
+                : kept;
+            annotationsChanged = true;
+        }
+        applyPlotlyTraceDataLabels(plot, state.dataLabelSnapshots, showLabels);
     }
     updatePlotAccessibility(state);
     appendPlotlyAxisRangeUpdates(update, state.axisRangeControls);
@@ -3425,6 +3544,50 @@ function attachPlotlyViewControls(state, registration) {
     });
 }
 
+function resolveCompactCategoryPlotWidth(traces) {
+    if (!Array.isArray(traces) || traces.length === 0) return null;
+    const categoricalTypes = new Set(['bar', 'box', 'violin']);
+    const allCategorical = traces.every(trace => {
+        const type = trace?.type || 'scatter';
+        if (!categoricalTypes.has(type)) return false;
+        if (trace?.orientation === 'h') return false;
+        return true;
+    });
+    if (!allCategorical) return null;
+
+    const categoryValues = new Set();
+    traces.forEach((trace, idx) => {
+        if (Array.isArray(trace.x) && trace.x.length > 0) {
+            trace.x.forEach(val => categoryValues.add(String(val)));
+        } else {
+            categoryValues.add(String(trace.name ?? idx));
+        }
+    });
+    const count = categoryValues.size;
+    if (count >= 1 && count <= 2) return 640;
+    if (count === 3) return 760;
+    return null;
+}
+
+function applyCompactCategoryPlotWidthIfNeeded(plot) {
+    if (!plot || plot.style.width) return;
+    const compactWidth = resolveCompactCategoryPlotWidth(plot.data);
+    if (!compactWidth) return;
+    const availableWidth = getVisualizationParentWidth(plot);
+    if (availableWidth <= compactWidth + 40) return;
+
+    plot.style.width = `${compactWidth}px`;
+    plot.style.maxWidth = '100%';
+    plot.style.margin = '0 auto';
+    if (window.Plotly?.relayout && plot._fullLayout) {
+        const update = { width: compactWidth };
+        if (plot.data.some(trace => trace?.type === 'bar')) update.bargap = 0.35;
+        if (plot.data.some(trace => trace?.type === 'box')) update.boxgap = 0.25;
+        const result = window.Plotly.relayout(plot, update);
+        if (result?.catch) result.catch(() => {});
+    }
+}
+
 function enhancePlotlyFigure(plot, root, installation) {
     if (!plot || plot.dataset.visualizationEditorAttached) return true;
     if (!plot.querySelector('.main-svg')) return false;
@@ -3482,8 +3645,12 @@ function enhancePlotlyFigure(plot, root, installation) {
     );
     const masterAxis = root.querySelector('#show-axis-labels');
     const masterTitle = root.querySelector('#show-graph-title');
+    const masterDataLabels = root.querySelector('#show-data-labels');
+    const dataLabelSnapshots = capturePlotlyDataLabelSnapshots(plot.data);
     const hasMeaningfulLegend = Array.isArray(plot.data)
         && plot.data.some(trace => trace?.showlegend !== false && String(trace?.name || '').trim());
+
+    applyCompactCategoryPlotWidthIfNeeded(plot);
 
     const sizeDefaults = getVisualizationSizeDefaults(
         plot,
@@ -3523,6 +3690,11 @@ function enhancePlotlyFigure(plot, root, installation) {
             checked: fullLayout.showlegend ?? layout.showlegend ?? true
         })
         : null;
+    const dataLabelsCheckbox = appendVisualizationToggle(editor.fields, {
+        key: 'data-labels',
+        label: 'データラベルを表示',
+        checked: masterDataLabels?.checked ?? true
+    });
     const axisRangeControls = appendVisualizationAxisRangeFields(editor.fields, [
         resolvePlotlyAxisRangeDescriptor(plot, capturedLayout, 'x'),
         resolvePlotlyAxisRangeDescriptor(plot, capturedLayout, 'y')
@@ -3548,6 +3720,8 @@ function enhancePlotlyFigure(plot, root, installation) {
         yCheckbox: yField.checkbox,
         yInput: yField.input,
         legendCheckbox,
+        dataLabelsCheckbox,
+        dataLabelSnapshots,
         axisRangeControls,
         sizeControls,
         sizeDefaults,
@@ -3560,6 +3734,7 @@ function enhancePlotlyFigure(plot, root, installation) {
             titleVisible: masterTitle?.checked ?? true,
             axesVisible: masterAxis?.checked ?? true,
             legendVisible: legendCheckbox?.checked ?? false,
+            dataLabelsVisible: masterDataLabels?.checked ?? true,
             widthPercent: sizeDefaults.widthPercent,
             aspectRatio: 'auto',
             customRatioWidth: DEFAULT_CUSTOM_ASPECT_RATIO.width,
@@ -3576,7 +3751,8 @@ function enhancePlotlyFigure(plot, root, installation) {
         state.titleCheckbox,
         state.xCheckbox,
         state.yCheckbox,
-        state.legendCheckbox
+        state.legendCheckbox,
+        state.dataLabelsCheckbox
     ].filter(Boolean).forEach(control => control.addEventListener('change', apply));
 
     let inputTimer = null;
@@ -3599,6 +3775,9 @@ function enhancePlotlyFigure(plot, root, installation) {
         state.yCheckbox.checked = state.defaults.axesVisible;
         if (state.legendCheckbox) {
             state.legendCheckbox.checked = state.defaults.legendVisible;
+        }
+        if (state.dataLabelsCheckbox) {
+            state.dataLabelsCheckbox.checked = state.defaults.dataLabelsVisible;
         }
         resetVisualizationAxisRangeControls(state.axisRangeControls);
         state.sizeControls.widthInput.value = String(state.defaults.widthPercent);
@@ -3909,12 +4088,17 @@ export function installVisualizationEditors(root) {
     }
 
     installation.masterListener = event => {
-        if (event.target?.id !== 'show-axis-labels' && event.target?.id !== 'show-graph-title') {
+        if (
+            event.target?.id !== 'show-axis-labels' &&
+            event.target?.id !== 'show-graph-title' &&
+            event.target?.id !== 'show-data-labels'
+        ) {
             return;
         }
         window.setTimeout(() => {
             const axisVisible = target.querySelector('#show-axis-labels')?.checked;
             const titleVisible = target.querySelector('#show-graph-title')?.checked;
+            const dataLabelsVisible = target.querySelector('#show-data-labels')?.checked;
             installation.plotStates.forEach(state => {
                 if (!state.target.isConnected) return;
                 if (typeof axisVisible === 'boolean') {
@@ -3923,6 +4107,9 @@ export function installVisualizationEditors(root) {
                 }
                 if (typeof titleVisible === 'boolean') {
                     state.titleCheckbox.checked = titleVisible;
+                }
+                if (typeof dataLabelsVisible === 'boolean' && state.dataLabelsCheckbox) {
+                    state.dataLabelsCheckbox.checked = dataLabelsVisible;
                 }
                 applyPlotEditorState(state);
             });
@@ -3969,11 +4156,15 @@ export function createVisualizationControls(container) {
         target.querySelector('#show-graph-title')
         || document.querySelector('#show-graph-title')
     )?.checked;
+    const previousDataLabelsChecked = (
+        target.querySelector('#show-data-labels')
+        || document.querySelector('#show-data-labels')
+    )?.checked;
 
     // These IDs are intentionally shared by every analysis, so only one
     // visualization-control set may exist in the active analysis view.
     const staleWrappers = new Set();
-    document.querySelectorAll('#show-axis-labels, #show-graph-title').forEach(control => {
+    document.querySelectorAll('#show-axis-labels, #show-graph-title, #show-data-labels').forEach(control => {
         if (target.contains(control)) return;
         const wrapper = control.closest('.visualization-controls')
             || control.parentElement?.parentElement;
@@ -4042,11 +4233,36 @@ export function createVisualizationControls(container) {
     titleWrapper.appendChild(titleCheckbox);
     titleWrapper.appendChild(titleLabel);
 
+    // Data Labels Control
+    const dataLabelsWrapper = document.createElement('div');
+    dataLabelsWrapper.style.display = 'flex';
+    dataLabelsWrapper.style.alignItems = 'center';
+
+    const dataLabelsCheckbox = document.createElement('input');
+    dataLabelsCheckbox.type = 'checkbox';
+    dataLabelsCheckbox.id = 'show-data-labels';
+    dataLabelsCheckbox.checked = previousDataLabelsChecked ?? true;
+    dataLabelsCheckbox.style.marginRight = '0.5rem';
+    dataLabelsCheckbox.style.transform = 'scale(1.2)';
+    dataLabelsCheckbox.style.cursor = 'pointer';
+
+    const dataLabelsLabel = document.createElement('label');
+    dataLabelsLabel.htmlFor = 'show-data-labels';
+    dataLabelsLabel.textContent = 'データラベルを表示';
+    dataLabelsLabel.style.fontWeight = 'bold';
+    dataLabelsLabel.style.color = '#0c4a6e';
+    dataLabelsLabel.style.cursor = 'pointer';
+    dataLabelsLabel.style.userSelect = 'none';
+
+    dataLabelsWrapper.appendChild(dataLabelsCheckbox);
+    dataLabelsWrapper.appendChild(dataLabelsLabel);
+
     wrapper.appendChild(axisWrapper);
     wrapper.appendChild(titleWrapper);
+    wrapper.appendChild(dataLabelsWrapper);
     target.replaceChildren(wrapper);
 
-    return { axisControl: axisCheckbox, titleControl: titleCheckbox };
+    return { axisControl: axisCheckbox, titleControl: titleCheckbox, dataLabelsControl: dataLabelsCheckbox };
 }
 
 /**

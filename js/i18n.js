@@ -231,6 +231,7 @@ const ENGLISH_TEXT = new Map([
     ,['データの分布や変数の関係を探索的に分析します', 'Explore distributions and relationships among variables']
     ,['軸ラベルを表示', 'Show axis labels']
     ,['グラフタイトルを表示', 'Show chart titles']
+    ,['データラベルを表示', 'Show data labels']
     ,['すべての図をまとめて設定', 'Apply settings to all figures']
     ,['数値変数の統計量', 'Numeric-variable statistics']
     ,['歪度', 'Skewness']

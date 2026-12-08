@@ -443,8 +443,8 @@ function visualizeMultipleNumericVariables(currentData, characteristics) {
             type: 'box',
             name: col,
             boxpoints: 'outliers',
-            jitter: 0.3,
-            pointpos: -1.8,
+            jitter: 0.25,
+            pointpos: -1.25,
             marker: { color: academicColors.palette[colorIdx] },
             line: { color: academicColors.palette[colorIdx] }
         };
@@ -662,8 +662,8 @@ function plotCategoricalVsNumeric(currentData, catVar, numVar, container) {
         type: 'box',
         name: cat,
         boxpoints: 'all',
-        jitter: 0.3,
-        pointpos: -1.8,
+        jitter: 0.25,
+        pointpos: -1.25,
         marker: { color: academicColors.palette[idx % academicColors.palette.length] },
         line: { color: academicColors.palette[idx % academicColors.palette.length] }
     }));

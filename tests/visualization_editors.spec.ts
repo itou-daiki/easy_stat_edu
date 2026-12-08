@@ -70,7 +70,7 @@ test.describe('Editable visualization and table labels', () => {
         expect(initialPlotBox).not.toBeNull();
         await editor.locator('[data-visualization-input="width"]').evaluate(input => {
             const range = input as HTMLInputElement;
-            range.value = '70';
+            range.value = '40';
             range.dispatchEvent(new Event('input', { bubbles: true }));
             range.dispatchEvent(new Event('change', { bubbles: true }));
         });
@@ -150,6 +150,13 @@ test.describe('Editable visualization and table labels', () => {
         await page.locator('#show-graph-title').check();
         await expect(firstPlot.locator('.xtitle')).toHaveText('性別区分');
         await expect(firstPlot.locator('.annotation-text')).toContainText(['人数', '性別の回答数']);
+
+        // データラベル表示チェックボックスで棒グラフの数値ラベルをON/OFFできる
+        await expect(page.locator('#show-data-labels')).toBeChecked();
+        await page.locator('#show-data-labels').uncheck();
+        await expect.poll(async () => firstPlot.evaluate(el => (el as any).data?.[0]?.textposition)).toBe('none');
+        await page.locator('#show-data-labels').check();
+        await expect.poll(async () => firstPlot.evaluate(el => (el as any).data?.[0]?.textposition)).not.toBe('none');
 
         await editor.locator('[data-visualization-input="aspect-ratio"]').selectOption('custom-ratio');
         await expect(editor.locator('.visualization-ratio-inputs')).toBeVisible();
