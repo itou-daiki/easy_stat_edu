@@ -281,4 +281,38 @@ test.describe('Beginner mode (guided analysis)', () => {
         await expect(page.locator('.guided-decision-warning')).toHaveCount(0);
         await expect(page.locator('#analysis-results')).not.toBeEmpty();
     });
+
+    test('lets learners ask ChatGPT what the loaded dataset can show with 5 masked preview rows', async ({ page }) => {
+        await page.goto('/');
+        await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+        await expect(page.locator('#guided-ask-chatgpt-btn')).toHaveCount(0);
+
+        await loadDemo(page);
+        await page.evaluate(() => {
+            (window as any).__openedUrls = [];
+            window.open = url => {
+                (window as any).__openedUrls.push(String(url));
+                return { opener: window } as any;
+            };
+        });
+
+        const askBtn = page.locator('#guided-ask-chatgpt-btn');
+        await expect(askBtn).toBeVisible();
+        await expect(askBtn).toContainText('このデータから何がわかりそうかChatGPTに聞く');
+        await askBtn.click();
+
+        const urls: string[] = await page.evaluate(() => (window as any).__openedUrls);
+        expect(urls).toHaveLength(1);
+        const url = new URL(urls[0]);
+        expect(url.origin).toBe('https://chatgpt.com');
+        const prompt = url.searchParams.get('q') || '';
+        expect(prompt).toContain('探究の問い');
+        const match = prompt.match(/<untrusted_dataset_overview>\n([\s\S]*)\n<\/untrusted_dataset_overview>/);
+        expect(match).toBeTruthy();
+        const payload = JSON.parse(match![1]);
+        expect(payload.dataPreview).toHaveLength(5);
+        expect(payload.dataPreview[0].ID).toContain('非表示');
+        expect(payload.columns.some((col: { name: string }) => col.name === '数学')).toBe(true);
+        await expect(page.locator('#guided-ai-status')).toContainText('ChatGPTを新しいタブで開きました');
+    });
 });

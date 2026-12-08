@@ -6043,6 +6043,53 @@ table tbody tr:hover {
     color: var(--ink);
 }
 
+.guided-ai-consult {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius);
+    background: var(--accent-hover);
+}
+
+.guided-ai-consult-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+    flex: 1 1 280px;
+}
+
+.guided-ai-consult-copy strong {
+    font-size: var(--text-sm);
+    color: var(--ink);
+}
+
+.guided-ai-consult-copy span {
+    font-size: var(--text-xs);
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.guided-ask-chatgpt-btn {
+    flex: 0 0 auto;
+    border-color: var(--brand);
+    color: var(--accent-strong);
+    padding: 0.55rem 0.95rem;
+    font-size: var(--text-sm);
+}
+
+.guided-ai-status {
+    flex: 1 0 100%;
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--accent-strong);
+}
+
 .guided-question {
     border: 0;
     border-top: 1px solid var(--border-color);
