@@ -141,6 +141,7 @@ test.describe('Editable visualization and table labels', () => {
         await editor.locator('[data-visualization-input="height"]').fill('360');
         await expect.poll(async () => Math.round((await firstPlot.boundingBox())?.height || 0)).toBe(360);
 
+        await page.locator('[data-figure-scope="all"]').click();
         await page.locator('#show-axis-labels').uncheck();
         await page.locator('#show-graph-title').uncheck();
         await expect(firstPlot.locator('.xtitle')).toHaveCount(0);
@@ -158,6 +159,7 @@ test.describe('Editable visualization and table labels', () => {
         await page.locator('#show-data-labels').check();
         await expect.poll(async () => firstPlot.evaluate(el => (el as any).data?.[0]?.textposition)).not.toBe('none');
 
+        await editor.locator('summary').click();
         await editor.locator('[data-visualization-input="aspect-ratio"]').selectOption('custom-ratio');
         await expect(editor.locator('.visualization-ratio-inputs')).toBeVisible();
         await page.setViewportSize({ width: 390, height: 844 });
@@ -559,6 +561,12 @@ test.describe('Editable visualization and table labels', () => {
 
         const canvasEditors = page.locator('[data-editor-kind="canvas"]');
         await expect(canvasEditors).toHaveCount(3);
+        await expect(page.locator('.tm-visual-grid .visualization-controls')).toHaveCount(0);
+        await page.locator('#show-legend').uncheck();
+        await expect(page.locator('#overall-wordcloud-legend')).toBeHidden();
+        await expect(page.locator('#overall-network-legend')).toBeHidden();
+        await page.locator('#show-legend').check();
+        await expect(page.locator('#overall-wordcloud-legend')).toBeVisible();
 
         const termTable = page.locator('.tm-term-table').first();
         const tableEditor = termTable.locator('xpath=preceding-sibling::details[@data-editor-kind="table"][1]');

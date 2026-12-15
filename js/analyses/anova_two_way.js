@@ -672,21 +672,21 @@ function displayTwoWayANOVAInterpretation(results, designType) {
                 
                 <p style="margin: 0.5rem 0;">
                     <strong>1. 交互作用 (${factorA} × ${factorB}):</strong> <br>
-                    ${pAxB < 0.001 ? 'p &lt; .001' : 'p = ' + pAxB.toFixed(3)} (${getStars(pAxB)}), 偏η² = ${etaAxB.toFixed(2)}。<br>
-                    ${interactionText}
+                    <span class="finding-stats">${pAxB < 0.001 ? 'p &lt; .001' : 'p = ' + pAxB.toFixed(3)} (${getStars(pAxB)}), 偏η² = ${etaAxB.toFixed(2)}</span>。<br>
+                    <mark class="finding">${interactionText}</mark>
                     ${pAxB < 0.05 ? '<br><span style="color: #d97706; font-size: 0.9em;"><i class="fas fa-exclamation-triangle"></i> 主効果だけでまとめず、交互作用プロットと単純主効果を見ます。</span>' : '<br><span style="color: #059669; font-size: 0.9em;">続いて、他方の要因を平均した主効果を見ます。</span>'}
                 </p>
 
                 <p style="margin: 0.5rem 0;">
                     <strong>2. ${factorA} の主効果:</strong> <br>
-                    ${pA < 0.001 ? 'p &lt; .001' : 'p = ' + pA.toFixed(3)} (${getStars(pA)}), 偏η² = ${etaA.toFixed(2)}。<br>
-                    ${getMainEffectText(pA)}
+                    <span class="finding-stats">${pA < 0.001 ? 'p &lt; .001' : 'p = ' + pA.toFixed(3)} (${getStars(pA)}), 偏η² = ${etaA.toFixed(2)}</span>。<br>
+                    <mark class="finding">${getMainEffectText(pA)}</mark>
                 </p>
 
                 <p style="margin: 0.5rem 0;">
                     <strong>3. ${factorB} の主効果:</strong> <br>
-                    ${pB < 0.001 ? 'p &lt; .001' : 'p = ' + pB.toFixed(3)} (${getStars(pB)}), 偏η² = ${etaB.toFixed(2)}。<br>
-                    ${getMainEffectText(pB)}
+                    <span class="finding-stats">${pB < 0.001 ? 'p &lt; .001' : 'p = ' + pB.toFixed(3)} (${getStars(pB)}), 偏η² = ${etaB.toFixed(2)}</span>。<br>
+                    <mark class="finding">${getMainEffectText(pB)}</mark>
                 </p>
                 
                 <p style="margin-top: 0.5rem; font-size: 0.9em; color: #666;">
@@ -699,19 +699,19 @@ function displayTwoWayANOVAInterpretation(results, designType) {
                 <h5 style="font-weight: bold; color: #2d3748; margin-bottom: 0.5rem;">Results for ${varName}</h5>
                 <p style="margin: 0.5rem 0;">
                     <strong>1. Interaction (${factorA} × ${factorB}):</strong><br>
-                    ${pAxB < 0.001 ? 'p &lt; .001' : 'p = ' + pAxB.toFixed(3)} (${getStars(pAxB)}), partial η² = ${etaAxB.toFixed(2)}.<br>
-                    ${interactionTextEn}
+                    <span class="finding-stats">${pAxB < 0.001 ? 'p &lt; .001' : 'p = ' + pAxB.toFixed(3)} (${getStars(pAxB)}), partial η² = ${etaAxB.toFixed(2)}</span>.<br>
+                    <mark class="finding">${interactionTextEn}</mark>
                     ${pAxB < 0.05 ? '<br><span style="color: #d97706; font-size: 0.9em;"><i class="fas fa-exclamation-triangle"></i> Interpret the interaction plot and simple main effects before summarizing the main effects.</span>' : '<br><span style="color: #059669; font-size: 0.9em;">Next, inspect each main effect averaged across the other factor.</span>'}
                 </p>
                 <p style="margin: 0.5rem 0;">
                     <strong>2. Main effect of ${factorA}:</strong><br>
-                    ${pA < 0.001 ? 'p &lt; .001' : 'p = ' + pA.toFixed(3)} (${getStars(pA)}), partial η² = ${etaA.toFixed(2)}.<br>
-                    ${getMainEffectTextEn(pA)}
+                    <span class="finding-stats">${pA < 0.001 ? 'p &lt; .001' : 'p = ' + pA.toFixed(3)} (${getStars(pA)}), partial η² = ${etaA.toFixed(2)}</span>.<br>
+                    <mark class="finding">${getMainEffectTextEn(pA)}</mark>
                 </p>
                 <p style="margin: 0.5rem 0;">
                     <strong>3. Main effect of ${factorB}:</strong><br>
-                    ${pB < 0.001 ? 'p &lt; .001' : 'p = ' + pB.toFixed(3)} (${getStars(pB)}), partial η² = ${etaB.toFixed(2)}.<br>
-                    ${getMainEffectTextEn(pB)}
+                    <span class="finding-stats">${pB < 0.001 ? 'p &lt; .001' : 'p = ' + pB.toFixed(3)} (${getStars(pB)}), partial η² = ${etaB.toFixed(2)}</span>.<br>
+                    <mark class="finding">${getMainEffectTextEn(pB)}</mark>
                 </p>
                 <p style="margin-top: 0.5rem; font-size: 0.9em; color: #666;">Multiple-comparison method: ${methodEn}</p>
             </div>

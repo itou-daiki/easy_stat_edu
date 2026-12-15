@@ -47,6 +47,19 @@ test.describe('Beginner mode (guided analysis)', () => {
         await expect(page.locator('#guided-panel')).toContainText('データを読み込んでください');
     });
 
+    test('shows the next question on a phone after choosing a goal', async ({ page }) => {
+        await page.setViewportSize({ width: 375, height: 750 });
+        const next = page.locator('#go-to-analysis');
+        await expect(next).toBeHidden();
+        await loadDemo(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+        await next.click();
+        await expect(page.locator('#navigation-section h2')).toBeFocused();
+        await page.locator('.guided-choice').filter({ hasText: '平均値を比較する' }).first().click();
+        await expect(page.locator('.guided-question legend').nth(1)).toBeInViewport();
+        await expect(page.locator('[name="guided-purpose"][value="compare"]')).toBeChecked();
+    });
+
     test('compares group means: runs the chosen test automatically and explains why', async ({ page }) => {
         await loadDemo(page);
         await choose(page, 'guided-purpose', 'compare');

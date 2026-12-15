@@ -514,14 +514,20 @@ function renderPostHocTable(pairs, method) {
     else if (method === 'bonferroni') methodName = 'Bonferroni法 (Welchのt検定)';
 
     let html = `
-    <div style="margin-bottom: 1rem; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden;">
-        <div style="background-color: #f3f4f6; padding: 0.5rem 1rem; font-weight: bold; font-size: 0.9rem; color: #374151;">
+    <div class="posthoc-results">
+        <div class="posthoc-heading">
              多重比較結果 (${methodName})
         </div>
-        <div style="max-height: 200px; overflow-y: auto;">
-            <table class="table table-sm" style="margin: 0; font-size: 0.85rem;">
-                <thead style="position: sticky; top: 0; background: white;">
-                    <tr><th>対比</th><th>差</th><th>統計量</th><th>p値</th><th>有意</th></tr>
+        <div class="posthoc-table-scroll">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th scope="col">${bilingualHtml('対比', 'Pair')}</th>
+                        <th scope="col">${bilingualHtml('差', 'Mean diff.')}</th>
+                        <th scope="col">${bilingualHtml('統計量', 'Statistic')}</th>
+                        <th scope="col">${bilingualHtml('p値', 'p')}</th>
+                        <th scope="col">${bilingualHtml('有意', 'Sig.')}</th>
+                    </tr>
                 </thead>
                 <tbody>`;
 
@@ -535,7 +541,7 @@ function renderPostHocTable(pairs, method) {
             <td>${diff.toFixed(2)}</td>
             <td>${statLabel}=${Math.abs(p.stat).toFixed(2)}</td>
             <td>${p.p < 0.001 ? '< .001' : p.p.toFixed(3)}</td>
-            <td style="${p.p < 0.05 ? 'color: #ef4444; font-weight: bold;' : 'color: #9ca3af;'}">${sig}</td>
+            <td class="${p.p < 0.05 ? 'posthoc-significant' : ''}">${sig}</td>
         </tr>`;
     });
 
@@ -1287,8 +1293,10 @@ export function render(container, currentData, characteristics) {
                 </div>
 
                 <div id="independent-controls" style="display: block;">
-                    <div id="factor-var-container" style="margin-bottom: 1rem; padding: 1rem; background: #fafbfc; border-radius: 8px;"></div>
-                    <div id="dependent-var-container" style="margin-bottom: 1rem; padding: 1rem; background: #fafbfc; border-radius: 8px;"></div>
+                    <div class="comparison-fields">
+                        <div id="factor-var-container"></div>
+                        <div id="dependent-var-container"></div>
+                    </div>
                     <div id="run-ind-btn-container"></div>
                 </div>
 

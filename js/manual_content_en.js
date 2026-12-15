@@ -96,13 +96,15 @@ export const MANUAL_CONTENT_EN = `
         </ul>
         <h3>Edit figures and tables</h3>
         <ul>
-            <li>Open <strong>Figure settings</strong> to show or edit the title, axis labels, legend, width, height, and aspect ratio.</li>
+            <li>With several figures, <strong>All figures</strong> is selected first. Changing the chart type or a visibility checkbox immediately updates compatible figures. A dash in a checkbox means settings differ across figures.</li>
+            <li>Choose <strong>Individual</strong>, then <strong>Edit this figure</strong> above the chart to adjust it separately. Opening the editor directly also switches to Individual.</li>
             <li>Save a chart as a PNG with the camera icon. For a word cloud or network, use the image download button. Use <strong>Copy table</strong> under Table title or below an APA table. A hidden title is not copied.</li>
             <li>In a cross-tabulation, selecting Row %, Column %, Total %, or Count updates the table, heatmap and CSV together.</li>
             <li>Turn off automatic axis limits to enter a minimum or maximum. If the comparison brackets would not fit, the settings show the lowest acceptable upper limit.</li>
             <li>The ends of each bracket point to the two groups being compared. Read the symbol directly above that bracket and check the results table for the p-value. The height of the bracket does not indicate the size of the difference.</li>
             <li>If brackets would overlap, the chart may be taller than the requested height or aspect ratio. Figure settings show the adjusted height, which is also used for the saved image. If zooming hides the brackets, select the home icon (Reset axes) to see them again.</li>
-            <li>Use <strong>Apply settings to all figures</strong> for shared titles, axis labels, limits, width, height, and aspect ratio. Blank labels and unchanged limits preserve each figure's current value.</li>
+            <li>To compare plots on the same scale, open <strong>Edit titles, axes and size together</strong>, select <strong>Set limits</strong>, enter both limits and click <strong>Apply to all figures</strong>. You can also set titles, axis labels, width, height and aspect ratio. Blank labels and unchanged limits preserve each figure's current value.</li>
+            <li>In test interpretations, yellow highlights the conclusion, including inconclusive results. It does not indicate significance. Bold teal numbers show the supporting statistics.</li>
             <li>Mean comparisons with raw observations can switch between a bar chart with mean and standard error and a box plot with quartiles and observed values.</li>
             <li>The line inside a box marks the median. Turn on <strong>Show data labels</strong> to see its value. Hiding a group in the legend also hides the comparison brackets and significance symbols until you show all groups again. This does not change the test results.</li>
             <li>Narrow manual axis ranges can hide data or exaggerate differences. Prefer automatic limits for analysis, and disclose manual limits in exported figures.</li>

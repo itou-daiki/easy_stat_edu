@@ -825,10 +825,12 @@ export function render(container, currentData, characteristics) {
                 </div>
 
                 <div id="independent-controls" style="display: block;">
-                    <div id="group-var-container" style="margin-bottom: 1rem; padding: 1rem; background: #fafbfc; border-radius: 8px;"></div>
-                     <div id="dep-var-container" style="padding: 1rem; background: #fafbfc; border-radius: 8px;">
-                          <div id="dep-var-multiselect"></div>
-                     </div>
+                    <div class="comparison-fields">
+                        <div id="group-var-container"></div>
+                        <div id="dep-var-container">
+                            <div id="dep-var-multiselect"></div>
+                        </div>
+                    </div>
                     <div id="independent-btn-container"></div>
                 </div>
                 <div id="paired-controls" style="display: none;">

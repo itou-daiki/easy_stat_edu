@@ -2108,16 +2108,15 @@ function injectAnalysisVisualIfMissing(container, analysisType) {
     if (!visualSrc || !container || container.querySelector('.analysis-visual-hero')) return;
 
     const title = currentAnalysisTitle || getAnalysisTitle(analysisType) || '分析';
-    const isEnglish = getLocale() === 'en';
     const figure = document.createElement('figure');
     figure.className = 'analysis-visual-hero';
     figure.dataset.assetLocale = 'ja';
     // 図の中の文字が小さくなるスマートフォンでも読めるよう、タップで原寸の画像を開けるようにする
     figure.innerHTML = `
         <a href="${visualSrc}" target="_blank" rel="noopener">
-            <img src="${visualSrc}" alt="${isEnglish ? `Overview of ${title}` : `${title}の説明図`}" loading="eager" decoding="async">
+            <img src="${visualSrc}" alt="${title}の説明図" loading="eager" decoding="async">
+            <span class="diagram-zoom"><i class="fas fa-expand" aria-hidden="true"></i> 説明図を拡大</span>
         </a>
-        <figcaption>${isEnglish ? `Visual overview of ${title}` : `${title}の考え方を図で確認できます（図を押すと大きく表示します）`}</figcaption>
     `;
     // 「問い → データ → 手法」の順を崩さないよう、分析名の見出しのすぐ下に置く
     const titleBanner = container.querySelector('div[style*="background: #1e90ff"]');
@@ -2135,7 +2134,7 @@ function organizeAnalysisLayout(container) {
 
     const existingHeader = container.querySelector('.analysis-top-header');
     const visual = container.querySelector('.analysis-visual-hero');
-    const beginnerBox = container.querySelector('details.beginner-explanation-box:not([data-result-beginner-explanation])');
+    const beginnerBox = container.querySelector('details[data-beginner-explanation]');
 
     if (existingHeader) {
         const mainCol = existingHeader.querySelector('.analysis-top-main');

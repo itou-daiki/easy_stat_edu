@@ -22,7 +22,6 @@ export class MultiSelect {
         this.container.innerHTML = `
             <div class="multiselect-wrapper" id="${this.id}">
                 <div class="multiselect-input">
-                    <div class="multiselect-tags"></div>
                     <button type="button" class="multiselect-trigger"
                         aria-haspopup="listbox" aria-expanded="false"
                         aria-controls="${this.id}-listbox">
@@ -30,6 +29,7 @@ export class MultiSelect {
                         <i class="fas fa-chevron-down multiselect-chevron" aria-hidden="true"></i>
                     </button>
                 </div>
+                <div class="multiselect-tags"></div>
                 <div class="multiselect-dropdown" hidden>
                     <ul class="multiselect-options" id="${this.id}-listbox"
                         role="listbox" aria-multiselectable="true" tabindex="-1"></ul>
@@ -183,7 +183,6 @@ export class MultiSelect {
         const optionsList = wrapper.querySelector('.multiselect-options');
 
         input.addEventListener('click', event => {
-            if (event.target.closest('.multiselect-remove')) return;
             const open = trigger.getAttribute('aria-expanded') !== 'true';
             this.setOpen(open);
         });

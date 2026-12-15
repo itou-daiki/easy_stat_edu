@@ -25,13 +25,15 @@
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="css/style.css?v=20261215-review">
+    <link rel="stylesheet" href="css/workflow.css?v=20261216-workflow">
 
     <script type="importmap">
         {
             "imports": {
-                "./js/utils.js": "./js/utils.js?v=20261216-brackets",
+                "./js/utils.js": "./js/utils.js?v=20261216-workflow",
+                "./js/components/MultiSelect.js": "./js/components/MultiSelect.js?v=20261216-workflow",
                 "./js/analyses/anova_two_way/helpers.js": "./js/analyses/anova_two_way/helpers.js?v=20261216-brackets",
-                "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261215",
+                "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261216-workflow",
                 "./js/guided/guided_copy.js": "./js/guided/guided_copy.js?v=20261215",
                 "./js/analyses/text_mining/helpers.js": "./js/analyses/text_mining/helpers.js?v=20261215-review",
                 "./js/analyses/regression_multiple/visualization.js": "./js/analyses/regression_multiple/visualization.js?v=20261215-review",
@@ -40,12 +42,12 @@
                 "./js/analyses/factor_analysis/visualization.js": "./js/analyses/factor_analysis/visualization.js?v=20261215-review",
                 "./js/analyses/text_mining/visualization.js": "./js/analyses/text_mining/visualization.js?v=20261215",
                 "./js/ai_support.js": "./js/ai_support.js?v=20260830-beginner-v5",
-                "./js/i18n.js": "./js/i18n.js?v=20261215-review",
+                "./js/i18n.js": "./js/i18n.js?v=20261216-workflow",
                 "./js/i18n_content_en.js": "./js/i18n_content_en.js?v=20261028-size-v1"
             }
         }
     </script>
-    <script type="module" src="js/main.js?v=20261216-brackets"></script>
+    <script type="module" src="js/main.js?v=20261216-workflow"></script>
 </head>
 
 <body>
@@ -213,18 +215,18 @@
                     </a>
                 </div>
             </div>
-            <div class="app-tagline">
-                <p class="hero-caption">Created by Dit-Lab.（Daiki ITO）</p>
-            </div>
         </header>
 
         <!-- 生成AI支援設定 -->
+        <div class="app-utilities">
+        <p class="hero-caption">Created by Dit-Lab.（Daiki ITO）</p>
         <div class="ai-config-section collapsed" id="ai-config-section">
             <button type="button" class="ai-config-header" id="ai-config-toggle" aria-expanded="false" aria-controls="ai-config-content">
                 <div class="ai-config-main">
                     <div>
                         <div class="ai-config-title-row">
                             <h3>生成AIによる解釈支援</h3>
+                            <span class="ai-optional">任意</span>
                             <span id="ai-status-badge" class="ai-status-badge inactive">未設定</span>
                         </div>
                         <p>結果表と注意点を整理したAI用テキストを作成します。ローカル実行では成人の教員・研究者がGeminiへ直接接続することもできます。</p>
@@ -277,10 +279,13 @@
             </div>
         </div>
 
+        </div>
+
         <!-- データアップロードセクション -->
         <div class="upload-section-main" id="upload-section-main">
             <div class="upload-area" id="main-upload-area"
                 style="opacity: 0.5; pointer-events: none; position: relative;">
+                <h2 class="workflow-step"><span aria-hidden="true">1</span>データを用意する</h2>
                 <div class="data-input-switcher" role="tablist" aria-label="データの入力方法">
                     <button type="button" id="data-source-file-tab" class="data-input-tab active"
                         role="tab" aria-selected="true" aria-controls="file-input-panel">
@@ -365,7 +370,12 @@
                     </div>
                 </div>
             </div>
-            <div id="main-file-info" class="file-info" style="display: none;"></div>
+            <div class="data-ready">
+                <div id="main-file-info" class="file-info" style="display: none;"></div>
+                <button type="button" id="go-to-analysis" hidden>
+                    <span>分析を選ぶ</span><i class="fas fa-arrow-down" aria-hidden="true"></i>
+                </button>
+            </div>
 
             <!-- Data Preview Section -->
             <div id="data-preview-section" class="info-sections"
@@ -393,7 +403,9 @@
 
         <!-- ナビゲーション -->
         <div class="navigation-section" id="navigation-section">
-            <h2>分析機能を選択</h2>
+            <div class="analysis-choice-header">
+                <h2 class="workflow-step" tabindex="-1"><span aria-hidden="true">2</span>分析機能を選択</h2>
+            </div>
             <p class="navigation-subtitle">目的に合ったカテゴリから分析手法を選んでください</p>
             <div class="feature-grid">
 

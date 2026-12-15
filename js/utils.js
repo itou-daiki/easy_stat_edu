@@ -2464,14 +2464,9 @@ function applyVisualizationBulkSettings(installation, controls) {
 }
 
 function createVisualizationBulkEditor(installation) {
-    const editor = createVisualizationEditorShell('bulk', 'すべての図をまとめて設定');
+    const editor = createVisualizationEditorShell('bulk', 'タイトル・軸・サイズを一括編集');
     editor.details.classList.add('visualization-bulk-editor');
     editor.details.dataset.editorKind = 'bulk';
-
-    const note = document.createElement('p');
-    note.className = 'visualization-bulk-note';
-    note.textContent = '空欄のラベルと「変更しない」の軸は、各図の設定を保ちます。';
-    editor.fields.appendChild(note);
 
     const titleInput = appendBulkTextField(
         editor.fields,
@@ -2530,6 +2525,10 @@ function createVisualizationBulkEditor(installation) {
         sizeControls.heightRange.value = sizeControls.heightInput.value;
         sizeControls.widthOutput.textContent = `${sizeControls.widthInput.value}%`;
     };
+    const enableSize = () => { sizeEnabled.checked = true; };
+    const sizeGroup = sizeControls.widthInput.closest('fieldset');
+    sizeGroup.addEventListener('input', enableSize);
+    sizeGroup.addEventListener('change', enableSize);
     bindVisualizationSizeControls(sizeControls, updateBulkSizeFields);
     updateBulkSizeFields();
 
@@ -2542,16 +2541,46 @@ function createVisualizationBulkEditor(installation) {
     applyButton.type = 'button';
     applyButton.className = 'visualization-bulk-apply';
     applyButton.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i><span>すべての図に適用</span>';
-    actions.append(status, applyButton);
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'visualization-item-editor-reset';
+    reset.innerHTML = '<i class="fas fa-undo" aria-hidden="true"></i><span>すべて初期値に戻す</span>';
+    const clearFields = () => {
+        titleInput.value = xLabelInput.value = yLabelInput.value = '';
+        for (const row of axisRows) {
+            row.mode.value = 'keep';
+            row.minimumInput.value = row.maximumInput.value = '';
+            row.minimumInput.disabled = row.maximumInput.disabled = true;
+        }
+        sizeEnabled.checked = false;
+        sizeControls.ratioSelect.value = 'auto';
+        sizeControls.widthInput.value = '100';
+        sizeControls.heightInput.value = '420';
+        sizeControls.ratioWidthInput.value = String(DEFAULT_CUSTOM_ASPECT_RATIO.width);
+        sizeControls.ratioHeightInput.value = String(DEFAULT_CUSTOM_ASPECT_RATIO.height);
+        updateBulkSizeFields();
+        status.textContent = '';
+    };
+    reset.addEventListener('click', async () => {
+        const figures = editableFigures(installation);
+        reset.disabled = true;
+        await Promise.all(figures.map(state => state.reset()));
+        reset.disabled = false;
+        clearFields();
+        syncFigureToolbar(installation);
+    });
+    actions.append(reset, status, applyButton);
     editor.body.appendChild(actions);
 
     const controls = {
         titleInput,
         xLabelInput,
         yLabelInput,
+        axisGroup,
         axisRows,
         sizeEnabled,
         sizeControls,
+        clearFields,
         status,
         applyButton
     };
@@ -2561,32 +2590,143 @@ function createVisualizationBulkEditor(installation) {
     return { editor: editor.details, controls };
 }
 
-function ensureVisualizationBulkEditor(target, installation) {
-    const hasFigures = installation.plotStates.size > 0 || installation.sizeStates.size > 0;
-    if (!hasFigures) return;
-    if (!installation.bulkEditor?.isConnected) {
-        const created = createVisualizationBulkEditor(installation);
-        installation.bulkEditor = created.editor;
-        installation.bulkControls = created.controls;
-    }
+const FIGURE_TOGGLE_KEYS = {
+    'show-axis-labels': ['xCheckbox', 'yCheckbox'],
+    'show-graph-title': ['titleCheckbox'],
+    'show-data-labels': ['dataLabelsCheckbox'],
+    'show-legend': ['legendCheckbox'],
+    'show-x-label': ['xCheckbox'],
+    'show-y-label': ['yCheckbox']
+};
 
-    const preferredHost = target.querySelector('[data-visualization-controls="true"]');
-    if (preferredHost) {
-        if (installation.bulkEditor.parentElement !== preferredHost) {
-            preferredHost.appendChild(installation.bulkEditor);
+function editableFigures(installation) {
+    return [
+        ...installation.plotStates,
+        ...Array.from(installation.sizeStates).filter(state => state.kind === 'canvas')
+    ].filter(state => state.target.isConnected);
+}
+
+function syncFigureToolbar(installation) {
+    const controls = installation.bulkControls;
+    if (!controls?.host.isConnected) return;
+    const figures = editableFigures(installation);
+    const { host, view, axisRows, scope } = controls;
+    const multiple = figures.length > 1;
+    host.hidden = !figures.length;
+    scope.hidden = !multiple;
+    if (!multiple) host.dataset.scope = 'all';
+    const individual = host.dataset.scope === 'individual';
+    for (const button of scope.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.figureScope === host.dataset.scope));
+    }
+    controls.quick.hidden = individual;
+    installation.bulkEditor.hidden = individual || !multiple;
+    for (const state of figures) {
+        const compact = multiple && !individual;
+        state.editor.classList.toggle('figure-shortcut', compact);
+        state.editor.classList.toggle('figure-individual', individual);
+    }
+    for (const [id, keys] of Object.entries(FIGURE_TOGGLE_KEYS)) {
+        const checkbox = host.querySelector('#' + id);
+        const values = figures.flatMap(state => keys.map(key => state[key])).filter(Boolean);
+        checkbox.parentElement.hidden = !values.length;
+        checkbox.checked = !!values.length && values.every(input => input.checked);
+        checkbox.indeterminate = !checkbox.checked && values.some(input => input.checked);
+    }
+    const hasAxes = figures.some(state => state.xCheckbox);
+    controls.xLabelInput.parentElement.hidden = !hasAxes;
+    controls.yLabelInput.parentElement.hidden = !hasAxes;
+    for (const row of axisRows) {
+        row.mode.parentElement.hidden = !figures.some(state => findAxisRangeRow(state, row.orientation));
+    }
+    controls.axisGroup.hidden = axisRows.every(row => row.mode.parentElement.hidden);
+    const switchable = figures.filter(state => state.viewRegistration);
+    view.field.hidden = !switchable.length;
+    const views = switchable[0]?.viewRegistration.views || [];
+    if (views !== controls.views && switchable.length) {
+        controls.views = views;
+        view.select.replaceChildren(new Option('図によって異なる', ''),
+            ...views.map(item => new Option(item.label, item.key)));
+        view.select.options[0].disabled = true;
+    }
+    const current = switchable[0]?.activeViewKey;
+    view.select.value = switchable.every(state => state.activeViewKey === current) ? current || '' : '';
+}
+
+function setFigureScope(installation, scope) {
+    const { host } = installation.bulkControls;
+    if (host.dataset.scope === scope) return;
+    host.dataset.scope = scope;
+    if (scope === 'all') {
+        for (const { editor } of editableFigures(installation)) editor.open = false;
+        // A previous bulk edit must not overwrite newer per-figure changes.
+        installation.bulkControls.clearFields();
+    }
+    syncFigureToolbar(installation);
+}
+
+function createFigureToolbar(host, installation) {
+    const { editor, controls } = createVisualizationBulkEditor(installation);
+    const header = document.createElement('div');
+    header.className = 'figure-toolbar-header';
+    header.innerHTML = '<strong><i class="fas fa-sliders-h" aria-hidden="true"></i> <span>図の表示設定</span></strong>';
+    const scope = document.createElement('div');
+    scope.className = 'figure-scope';
+    scope.setAttribute('role', 'group');
+    scope.setAttribute('aria-label', '編集する図');
+    for (const [key, label] of [['all', '一括'], ['individual', '個別']]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.figureScope = key;
+        button.textContent = label;
+        button.addEventListener('click', () => setFigureScope(installation, key));
+        scope.append(button);
+    }
+    header.append(scope);
+    const quick = host.querySelector('.figure-quick');
+    addFigureToggle(quick, 'show-legend', '凡例を表示');
+    addFigureToggle(controls.xLabelInput.parentElement, 'show-x-label', 'X軸ラベルを表示');
+    addFigureToggle(controls.yLabelInput.parentElement, 'show-y-label', 'Y軸ラベルを表示');
+    const view = appendVisualizationSelectField(quick, {
+        key: 'bulk-chart-view', label: '表示形式', value: ''
+    });
+    quick.prepend(view.field);
+    view.select.addEventListener('change', async () => {
+        const key = view.select.value;
+        view.select.disabled = true;
+        try {
+            await Promise.all(editableFigures(installation)
+                .filter(state => state.viewControl && state.activeViewKey !== key)
+                .map(state => switchPlotlyView(state, key)));
+        } finally {
+            view.select.disabled = false;
+            syncFigureToolbar(installation);
         }
+    });
+    host.dataset.scope = 'all';
+    host.prepend(header);
+    host.append(editor);
+    installation.bulkEditor = editor;
+    installation.bulkControls = { ...controls, host, quick, scope, view };
+}
+
+function ensureVisualizationBulkEditor(target, installation) {
+    if (!installation.sizeStates.size) {
+        if (installation.bulkControls) installation.bulkControls.host.hidden = true;
         return;
     }
-
-    const firstItemEditor = target.querySelector(
-        '.visualization-item-editor:not(.visualization-bulk-editor)'
-    );
-    if (
-        firstItemEditor?.parentNode
-        && installation.bulkEditor.nextElementSibling !== firstItemEditor
-    ) {
-        firstItemEditor.parentNode.insertBefore(installation.bulkEditor, firstItemEditor);
+    let host = target.querySelector('[data-visualization-controls="true"]');
+    if (!host) {
+        const first = target.querySelector('[data-editor-kind="plotly"], [data-editor-kind="canvas"]');
+        if (!first) return;
+        const container = document.createElement('div');
+        const anchor = first.closest('.tm-visual-grid, .tm-network-panel') || first;
+        anchor.before(container);
+        createVisualizationControls(container);
+        host = container.firstElementChild;
     }
+    if (installation.bulkControls?.host !== host) createFigureToolbar(host, installation);
+    syncFigureToolbar(installation);
 }
 
 function appendVisualizationResetButton(body, onReset) {
@@ -2611,6 +2751,15 @@ function insertVisualizationEditor(target, editor) {
     if (!target?.parentNode) return false;
     target.parentNode.insertBefore(editor, target);
     return true;
+}
+
+function bindIndividualEditor(editor, installation) {
+    editor.addEventListener('toggle', () => {
+        if (editor.open && editor.classList.contains('figure-shortcut')) {
+            setFigureScope(installation, 'individual');
+        }
+    });
+    editor.addEventListener('change', () => syncFigureToolbar(installation));
 }
 
 function getTypedAnnotation(layout, type) {
@@ -3168,12 +3317,13 @@ function applyPlotlyTraceDataLabels(plot, snapshots, visible) {
             }
             return;
         }
+        if (type === 'histogram' && plot.layout.annotations?.some(item => item._annotationType === 'matrixX')) return;
         if (type === 'bar' || type === 'pie' || type === 'histogram') {
-            if (snap.text !== undefined || snap.texttemplate !== undefined || snap.textposition !== undefined) {
+            if (type === 'pie' || snap.text !== undefined || snap.texttemplate !== undefined || snap.textposition !== undefined) {
                 window.Plotly.restyle(plot, {
-                    textposition: visible ? (snap.textposition ?? 'auto') : 'none'
+                    textposition: visible ? (snap.textposition === 'none' ? 'auto' : snap.textposition ?? 'auto') : 'none'
                 }, [snap.index]);
-            } else if (type === 'bar') {
+            } else {
                 const hasErrorBars = trace.error_y?.visible !== false && Array.isArray(trace.error_y?.array);
                 const value = trace.orientation === 'h' ? 'x' : 'y';
                 window.Plotly.restyle(plot, {
@@ -3185,7 +3335,8 @@ function applyPlotlyTraceDataLabels(plot, snapshots, visible) {
             return;
         }
         if (type === 'scatter' && typeof snap.mode === 'string' && snap.mode.includes('text')) {
-            const hiddenMode = snap.mode.split('+').filter(part => part !== 'text').join('+') || 'markers';
+            // Text-only cells (e.g. a correlation coefficient) have no observation to plot.
+            const hiddenMode = snap.mode.split('+').filter(part => part !== 'text').join('+') || 'none';
             window.Plotly.restyle(plot, {
                 mode: visible ? snap.mode : hiddenMode
             }, [snap.index]);
@@ -3504,6 +3655,7 @@ async function switchPlotlyView(state, requestedKey) {
     state.defaults.y = nextLabels.y || '';
     state.currentViewLabels = { ...nextLabels };
     state.activeViewKey = nextView.key;
+    state.viewControl.select.value = nextView.key;
     state.viewControl.select.disabled = true;
 
     const data = clonePlotlyViewValue(nextView.data);
@@ -3697,7 +3849,8 @@ function enhancePlotlyFigure(plot, root, installation) {
         || capturedLayout.margin?.b
         || fullLayout.margin?.b
     ) || 80;
-    const editor = createVisualizationEditorShell('plotly', '図の表示設定');
+    const editor = createVisualizationEditorShell('plotly', 'この図だけ編集');
+    bindIndividualEditor(editor.details, installation);
     const titleField = appendVisualizationTextField(editor.fields, {
         key: 'title',
         label: 'この図のタイトルを表示',
@@ -3726,11 +3879,17 @@ function enhancePlotlyFigure(plot, root, installation) {
             checked: fullLayout.showlegend ?? layout.showlegend ?? true
         })
         : null;
-    const dataLabelsCheckbox = appendVisualizationToggle(editor.fields, {
+    const supportsLabels = dataLabelSnapshots.some(trace =>
+        ['bar', 'pie', 'histogram'].includes(trace.type)
+        || (trace.type === 'box' && plot.data[trace.index]?.orientation !== 'h')
+        || (trace.type === 'heatmap' && (trace.texttemplate != null || trace.text != null))
+        || (trace.type === 'scatter' && trace.mode?.includes('text'))
+    );
+    const dataLabelsCheckbox = supportsLabels ? appendVisualizationToggle(editor.fields, {
         key: 'data-labels',
         label: 'データラベルを表示',
         checked: masterDataLabels?.checked ?? true
-    });
+    }) : null;
     const axisRangeControls = appendVisualizationAxisRangeFields(editor.fields, [
         resolvePlotlyAxisRangeDescriptor(plot, capturedLayout, 'x'),
         resolvePlotlyAxisRangeDescriptor(plot, capturedLayout, 'y')
@@ -3805,7 +3964,10 @@ function enhancePlotlyFigure(plot, root, installation) {
     bindVisualizationAxisRangeControls(axisRangeControls, apply);
     bindVisualizationSizeControls(sizeControls, apply);
 
-    appendVisualizationResetButton(editor.body, () => {
+    state.reset = async () => {
+        if (state.viewRegistration && state.activeViewKey !== state.viewRegistration.defaultView) {
+            await switchPlotlyView(state, state.viewRegistration.defaultView);
+        }
         state.titleInput.value = state.defaults.title;
         state.xInput.value = state.defaults.x;
         state.yInput.value = state.defaults.y;
@@ -3825,7 +3987,8 @@ function enhancePlotlyFigure(plot, root, installation) {
         state.sizeControls.ratioHeightInput.value = String(state.defaults.customRatioHeight);
         state.sizeControls.heightInput.value = String(state.defaults.height);
         apply();
-    });
+    };
+    appendVisualizationResetButton(editor.body, state.reset);
 
     if (!insertVisualizationEditor(plot, editor.details)) {
         delete plot.dataset.visualizationEditorAttached;
@@ -4016,7 +4179,8 @@ function enhanceCanvasFigure(target, root, installation) {
     const legend = target.id ? document.getElementById(`${target.id}-legend`) : null;
     const downloadButton = panel?.querySelector(`.download-btn[data-target="${target.id}"]`);
     const sizeDefaults = getVisualizationSizeDefaults(target, 420);
-    const editor = createVisualizationEditorShell('canvas', '図の表示設定');
+    const editor = createVisualizationEditorShell('canvas', 'この図だけ編集');
+    bindIndividualEditor(editor.details, installation);
     const titleField = appendVisualizationTextField(editor.fields, {
         key: 'title',
         label: 'この図のタイトルを表示',
@@ -4080,7 +4244,7 @@ function enhanceCanvasFigure(target, root, installation) {
     titleField.input.addEventListener('input', apply);
     legendCheckbox?.addEventListener('change', apply);
     bindVisualizationSizeControls(sizeControls, apply);
-    appendVisualizationResetButton(editor.body, () => {
+    const reset = () => {
         titleField.input.value = localizedDefaultTitles[getLocale()] || sourceDefaultTitle;
         titleField.checkbox.checked = true;
         if (legendCheckbox) legendCheckbox.checked = true;
@@ -4090,7 +4254,8 @@ function enhanceCanvasFigure(target, root, installation) {
         sizeControls.ratioHeightInput.value = String(DEFAULT_CUSTOM_ASPECT_RATIO.height);
         sizeControls.heightInput.value = String(sizeDefaults.height);
         apply();
-    });
+    };
+    appendVisualizationResetButton(editor.body, reset);
 
     if (!insertVisualizationEditor(target, editor.details)) {
         delete target.dataset.visualizationEditorAttached;
@@ -4113,6 +4278,10 @@ function enhanceCanvasFigure(target, root, installation) {
         sizeControls,
         sizeDefaults,
         titleInput: titleField.input,
+        titleCheckbox: titleField.checkbox,
+        legendCheckbox,
+        editor: editor.details,
+        reset,
         kind: 'canvas'
     });
     apply();
@@ -4201,32 +4370,21 @@ export function installVisualizationEditors(root) {
     }
 
     installation.masterListener = event => {
-        if (
-            event.target?.id !== 'show-axis-labels' &&
-            event.target?.id !== 'show-graph-title' &&
-            event.target?.id !== 'show-data-labels'
-        ) {
-            return;
+        if (!Object.hasOwn(FIGURE_TOGGLE_KEYS, event.target.id)
+            || !installation.bulkControls?.host.contains(event.target)) return;
+        const keys = FIGURE_TOGGLE_KEYS[event.target.id];
+        // The legacy per-analysis listeners redraw entire figures. Once the shared
+        // editors are ready, update just the requested property on the live plots.
+        event.stopPropagation();
+        const visible = event.target.checked;
+        for (const state of editableFigures(installation)) {
+            const controls = keys.map(key => state[key]).filter(Boolean);
+            if (!controls.length) continue;
+            controls.forEach(control => { control.checked = visible; });
+            if (state.kind === 'canvas') state.applySize();
+            else applyPlotEditorState(state);
         }
-        window.setTimeout(() => {
-            const axisVisible = target.querySelector('#show-axis-labels')?.checked;
-            const titleVisible = target.querySelector('#show-graph-title')?.checked;
-            const dataLabelsVisible = target.querySelector('#show-data-labels')?.checked;
-            installation.plotStates.forEach(state => {
-                if (!state.target.isConnected) return;
-                if (typeof axisVisible === 'boolean') {
-                    state.xCheckbox.checked = axisVisible;
-                    state.yCheckbox.checked = axisVisible;
-                }
-                if (typeof titleVisible === 'boolean') {
-                    state.titleCheckbox.checked = titleVisible;
-                }
-                if (typeof dataLabelsVisible === 'boolean' && state.dataLabelsCheckbox) {
-                    state.dataLabelsCheckbox.checked = dataLabelsVisible;
-                }
-                applyPlotEditorState(state);
-            });
-        }, 100);
+        syncFigureToolbar(installation);
     };
     target.addEventListener('change', installation.masterListener, true);
     installation.localeListener = () => {
@@ -4288,94 +4446,28 @@ export function createVisualizationControls(container) {
     const wrapper = document.createElement('div');
     wrapper.className = 'visualization-controls';
     wrapper.dataset.visualizationControls = 'true';
-    wrapper.style.marginBottom = '1rem';
-    wrapper.style.padding = '0.75rem';
-    wrapper.style.background = '#f0f9ff';
-    wrapper.style.border = '1px solid #bae6fd';
-    wrapper.style.borderRadius = '8px';
-    wrapper.style.display = 'flex';
-    wrapper.style.flexWrap = 'wrap';
-    wrapper.style.gap = '1rem';
-    wrapper.style.alignItems = 'center';
-
-    // Axis Label Control
-    const axisWrapper = document.createElement('div');
-    axisWrapper.style.display = 'flex';
-    axisWrapper.style.alignItems = 'center';
-
-    const axisCheckbox = document.createElement('input');
-    axisCheckbox.type = 'checkbox';
-    axisCheckbox.id = 'show-axis-labels';
-    axisCheckbox.checked = previousAxisChecked ?? true;
-    axisCheckbox.style.marginRight = '0.5rem';
-    axisCheckbox.style.transform = 'scale(1.2)';
-    axisCheckbox.style.cursor = 'pointer';
-
-    const axisLabel = document.createElement('label');
-    axisLabel.htmlFor = 'show-axis-labels';
-    axisLabel.textContent = '軸ラベルを表示';
-    axisLabel.style.fontWeight = 'bold';
-    axisLabel.style.color = '#0c4a6e';
-    axisLabel.style.cursor = 'pointer';
-    axisLabel.style.userSelect = 'none';
-
-    axisWrapper.appendChild(axisCheckbox);
-    axisWrapper.appendChild(axisLabel);
-
-    // Graph Title Control
-    const titleWrapper = document.createElement('div');
-    titleWrapper.style.display = 'flex';
-    titleWrapper.style.alignItems = 'center';
-
-    const titleCheckbox = document.createElement('input');
-    titleCheckbox.type = 'checkbox';
-    titleCheckbox.id = 'show-graph-title';
-    titleCheckbox.checked = previousTitleChecked ?? true;
-    titleCheckbox.style.marginRight = '0.5rem';
-    titleCheckbox.style.transform = 'scale(1.2)';
-    titleCheckbox.style.cursor = 'pointer';
-
-    const titleLabel = document.createElement('label');
-    titleLabel.htmlFor = 'show-graph-title';
-    titleLabel.textContent = 'グラフタイトルを表示';
-    titleLabel.style.fontWeight = 'bold';
-    titleLabel.style.color = '#0c4a6e';
-    titleLabel.style.cursor = 'pointer';
-    titleLabel.style.userSelect = 'none';
-
-    titleWrapper.appendChild(titleCheckbox);
-    titleWrapper.appendChild(titleLabel);
-
-    // Data Labels Control
-    const dataLabelsWrapper = document.createElement('div');
-    dataLabelsWrapper.style.display = 'flex';
-    dataLabelsWrapper.style.alignItems = 'center';
-
-    const dataLabelsCheckbox = document.createElement('input');
-    dataLabelsCheckbox.type = 'checkbox';
-    dataLabelsCheckbox.id = 'show-data-labels';
-    dataLabelsCheckbox.checked = previousDataLabelsChecked ?? true;
-    dataLabelsCheckbox.style.marginRight = '0.5rem';
-    dataLabelsCheckbox.style.transform = 'scale(1.2)';
-    dataLabelsCheckbox.style.cursor = 'pointer';
-
-    const dataLabelsLabel = document.createElement('label');
-    dataLabelsLabel.htmlFor = 'show-data-labels';
-    dataLabelsLabel.textContent = 'データラベルを表示';
-    dataLabelsLabel.style.fontWeight = 'bold';
-    dataLabelsLabel.style.color = '#0c4a6e';
-    dataLabelsLabel.style.cursor = 'pointer';
-    dataLabelsLabel.style.userSelect = 'none';
-
-    dataLabelsWrapper.appendChild(dataLabelsCheckbox);
-    dataLabelsWrapper.appendChild(dataLabelsLabel);
-
-    wrapper.appendChild(axisWrapper);
-    wrapper.appendChild(titleWrapper);
-    wrapper.appendChild(dataLabelsWrapper);
+    const quick = document.createElement('div');
+    quick.className = 'figure-quick';
+    const axisControl = addFigureToggle(quick, 'show-axis-labels', '軸ラベルを表示', previousAxisChecked);
+    const titleControl = addFigureToggle(quick, 'show-graph-title', 'グラフタイトルを表示', previousTitleChecked);
+    const dataLabelsControl = addFigureToggle(quick, 'show-data-labels', 'データラベルを表示', previousDataLabelsChecked);
+    wrapper.append(quick);
     target.replaceChildren(wrapper);
+    return { axisControl, titleControl, dataLabelsControl };
+}
 
-    return { axisControl: axisCheckbox, titleControl: titleCheckbox, dataLabelsControl: dataLabelsCheckbox };
+function addFigureToggle(parent, id, text, checked = true) {
+    const label = document.createElement('label');
+    label.className = 'figure-toggle';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = id;
+    input.checked = checked;
+    const span = document.createElement('span');
+    span.textContent = text;
+    label.append(input, span);
+    parent.append(label);
+    return input;
 }
 
 /**
@@ -4567,7 +4659,7 @@ export const InterpretationHelper = {
         let english = '';
 
         if (pEval.isSignificant) {
-            text += `には、統計上はっきりした<strong>${strength}${direction}の相関</strong>がありました (<em>r</em> = ${r.toFixed(2)}, ${pEval.text})。`;
+            text += `には、<mark class="finding">統計上はっきりした<strong>${strength}${direction}の相関</strong>がありました</mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${pEval.text})</span>。`;
             if (r > 0) text += `<br>つまり、<strong>${var1}が高いほど、${var2}も高い</strong>傾向があります。`;
             else text += `<br>つまり、<strong>${var1}が高いほど、${var2}は低い</strong>傾向があります。`;
             text += '<br>ただし、相関だけでは原因と結果の関係は分かりません。';
@@ -4575,11 +4667,11 @@ export const InterpretationHelper = {
             const trendEn = r > 0
                 ? `Higher values of <strong>${var1}</strong> tended to occur with higher values of <strong>${var2}</strong>.`
                 : `Higher values of <strong>${var1}</strong> tended to occur with lower values of <strong>${var2}</strong>.`;
-            english = `<strong>${var1}</strong> and <strong>${var2}</strong> had a statistically clear <strong>${strengthEn} ${directionEn} correlation</strong> (<em>r</em> = ${r.toFixed(2)}, ${pEval.text}).<br>${trendEn}<br>Correlation alone does not establish cause and effect.`;
+            english = `<strong>${var1}</strong> and <strong>${var2}</strong> had <mark class="finding">a statistically clear <strong>${strengthEn} ${directionEn} correlation</strong></mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${pEval.text})</span>.<br>${trendEn}<br>Correlation alone does not establish cause and effect.`;
         } else {
-            text += `の相関は、今回のデータでは統計上はっきりしませんでした (<em>r</em> = ${r.toFixed(2)}, ${formatPValue(p, { html: true })})。`;
+            text += `の相関は、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${formatPValue(p, { html: true })})</span>。`;
             text += '<br>ただし、この結果だけで「無関係」とは決められません。相関係数の大きさと散布図も見ます。';
-            english = `The correlation between <strong>${var1}</strong> and <strong>${var2}</strong> was not statistically clear in this sample (<em>r</em> = ${r.toFixed(2)}, ${formatPValue(p, { html: true })}).<br>This does not establish that the variables are unrelated. Also inspect the size of <em>r</em> and the scatterplot.`;
+            english = `The correlation between <strong>${var1}</strong> and <strong>${var2}</strong> was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${formatPValue(p, { html: true })})</span>.<br>This does not establish that the variables are unrelated. Also inspect the size of <em>r</em> and the scatterplot.`;
         }
         return bilingualHtml(text, english);
     },
@@ -4630,7 +4722,7 @@ export const InterpretationHelper = {
             const caution = pEval.isSignificant
                 ? '差の大きさは、効果量、95%信頼区間、グラフで見ます。'
                 : 'ただし、この結果だけで「基準値と同じ」とは決められません。';
-            const japanese = `${variableLead}平均は${direction}、${conclusion} (${pEval.text}${dText})。` +
+            const japanese = `${variableLead}平均は${direction}、<mark class="finding">${conclusion}</mark> <span class="finding-stats">(${pEval.text}${dText})</span>。` +
                 (includeCaution ? `<br>${caution}` : '');
             const directionEn = mean1 === mean2 ? 'equal to the reference value' : `${mean1 > mean2 ? 'higher' : 'lower'} than the reference value`;
             const conclusionEn = pEval.isSignificant
@@ -4639,7 +4731,7 @@ export const InterpretationHelper = {
             const cautionEn = pEval.isSignificant
                 ? 'Use the effect size, 95% confidence interval, and graph to judge the size of the difference.'
                 : 'This result does not establish that the mean equals the reference value.';
-            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}the mean was ${directionEn}, and ${conclusionEn} (${pEval.text}${dTextEn}).` +
+            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}the mean was ${directionEn}, and <mark class="finding">${conclusionEn}</mark> <span class="finding-stats">(${pEval.text}${dTextEn})</span>.` +
                 (includeCaution ? `<br>${cautionEn}` : '');
             return bilingualHtml(japanese, english);
         }
@@ -4647,19 +4739,19 @@ export const InterpretationHelper = {
         if (pEval.isSignificant) {
             const high = mean1 > mean2 ? g1 : g2;
             const low = mean1 > mean2 ? g2 : g1;
-            const japanese = `${variableLead}<strong>${high}</strong>の平均が<strong>${low}</strong>より高く、差は統計上はっきりしていました (${pEval.text}${dText})。` +
+            const japanese = `${variableLead}<strong>${high}</strong>の平均が<strong>${low}</strong>より高く、<mark class="finding">差は統計上はっきりしていました</mark> <span class="finding-stats">(${pEval.text}${dText})</span>。` +
                 (includeCaution ? '<br>差の大きさは、効果量、95%信頼区間、グラフで見ます。' : '');
-            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}the mean was higher in <strong>${high}</strong> than in <strong>${low}</strong>, and the difference was statistically clear (${pEval.text}${dTextEn}).` +
+            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}the mean was higher in <strong>${high}</strong> than in <strong>${low}</strong>, and the difference was <mark class="finding">statistically clear</mark> <span class="finding-stats">(${pEval.text}${dTextEn})</span>.` +
                 (includeCaution ? '<br>Use the effect size, 95% confidence interval, and graph to judge the size of the difference.' : '');
             return bilingualHtml(japanese, english);
         } else {
             const sameText = comparisonType === 'paired' ? '2回の測定に変化がない' : '2群の平均が同じ';
-            const japanese = `${variableLead}「<strong>${g1}</strong>」と「<strong>${g2}</strong>」の平均差は、今回のデータでは統計上はっきりしませんでした (${formatPValue(p, { html: true })}${dText})。` +
+            const japanese = `${variableLead}「<strong>${g1}</strong>」と「<strong>${g2}</strong>」の平均差は、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(${formatPValue(p, { html: true })}${dText})</span>。` +
                 (includeCaution ? `<br>ただし、この結果だけで「${sameText}」とは決められません。` : '');
             const cautionEn = comparisonType === 'paired'
                 ? 'This result does not establish that there was no change between measurements.'
                 : 'This result does not establish that the two group means are equal.';
-            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}the mean difference between <strong>${g1}</strong> and <strong>${g2}</strong> was not statistically clear in this sample (${formatPValue(p, { html: true })}${dTextEn}).` +
+            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}the mean difference between <strong>${g1}</strong> and <strong>${g2}</strong> was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(${formatPValue(p, { html: true })}${dTextEn})</span>.` +
                 (includeCaution ? `<br>${cautionEn}` : '');
             return bilingualHtml(japanese, english);
         }
@@ -4697,14 +4789,14 @@ export const InterpretationHelper = {
         }
 
         if (pEval.isSignificant) {
-            const japanese = `${variableLead}要因「<strong>${factorName}</strong>」による平均の違いが、統計上はっきりしていました (${pEval.text}${etaText})。<br>` +
+            const japanese = `${variableLead}要因「<strong>${factorName}</strong>」による平均の違いが、<mark class="finding">統計上はっきりしていました</mark> <span class="finding-stats">(${pEval.text}${etaText})</span>。<br>` +
                 '少なくとも1つの平均がほかと違う結果です。どの組み合わせかは多重比較、差の大きさは効果量で見ます。';
-            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}mean differences across levels of <strong>${factorName}</strong> were statistically clear (${pEval.text}${etaTextEn}).<br>At least one mean differed. Use post-hoc comparisons to locate the differences and the effect size to judge their magnitude.`;
+            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}mean differences across levels of <strong>${factorName}</strong> were <mark class="finding">statistically clear</mark> <span class="finding-stats">(${pEval.text}${etaTextEn})</span>.<br>At least one mean differed. Use post-hoc comparisons to locate the differences and the effect size to judge their magnitude.`;
             return bilingualHtml(japanese, english);
         } else {
-            const japanese = `${variableLead}要因「<strong>${factorName}</strong>」による平均の違いは、今回のデータでは統計上はっきりしませんでした (${formatPValue(p, { html: true })}${etaText})。<br>` +
+            const japanese = `${variableLead}要因「<strong>${factorName}</strong>」による平均の違いは、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(${formatPValue(p, { html: true })}${etaText})</span>。<br>` +
                 'ただし、この結果だけで「すべての平均が同じ」とは決められません。';
-            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}mean differences across levels of <strong>${factorName}</strong> were not statistically clear in this sample (${formatPValue(p, { html: true })}${etaTextEn}).<br>This result does not establish that all means are equal.`;
+            const english = `${varName ? `For <strong>${varName}</strong>, ` : ''}mean differences across levels of <strong>${factorName}</strong> were <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(${formatPValue(p, { html: true })}${etaTextEn})</span>.<br>This result does not establish that all means are equal.`;
             return bilingualHtml(japanese, english);
         }
     },
@@ -4741,21 +4833,21 @@ export const InterpretationHelper = {
         }
 
         if (pEval.isSignificant) {
-            const japanese = `${varsText}には、統計上はっきりした<strong>関連</strong>がありました (${pEval.text}${vText})。<br>` +
+            const japanese = `${varsText}には、<mark class="finding">統計上はっきりした<strong>関連</strong>がありました</mark> <span class="finding-stats">(${pEval.text}${vText})</span>。<br>` +
                 `どの組み合わせが予想より多いか、少ないかは、調整済み残差の表で見ます。`;
             const subjectEn = rowVar && colVar ? `<strong>${rowVar}</strong> and <strong>${colVar}</strong>` : 'The two variables';
-            const english = `${subjectEn} had a statistically clear <strong>association</strong> (${pEval.text}${vTextEn}).<br>Use adjusted residuals to identify combinations that occurred more or less often than expected.`;
+            const english = `${subjectEn} had <mark class="finding">a statistically clear <strong>association</strong></mark> <span class="finding-stats">(${pEval.text}${vTextEn})</span>.<br>Use adjusted residuals to identify combinations that occurred more or less often than expected.`;
             return bilingualHtml(japanese, english);
         } else {
             const trendText = pNumber < 0.1
                 ? `p値は.05以上.10未満です。5%基準では「関連あり」と判断しません。<br>`
                 : "";
-            const japanese = `${varsText}の関連は、今回のデータでは統計上はっきりしませんでした (${exactPText}${vText})。<br>` +
+            const japanese = `${varsText}の関連は、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(${exactPText}${vText})</span>。<br>` +
                 trendText +
                 `ただし、この結果だけで「互いに無関係」とは決められません。期待度数と残差の表も見ます。`;
             const subjectEn = rowVar && colVar ? `<strong>${rowVar}</strong> and <strong>${colVar}</strong>` : 'The two variables';
             const thresholdEn = pNumber < 0.1 ? 'The p value was between .05 and .10, which does not meet the 5% criterion.<br>' : '';
-            const english = `The association between ${subjectEn} was not statistically clear in this sample (${exactPText}${vTextEn}).<br>${thresholdEn}This result does not establish that the variables are unrelated. Also inspect expected counts and residuals.`;
+            const english = `The association between ${subjectEn} was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(${exactPText}${vTextEn})</span>.<br>${thresholdEn}This result does not establish that the variables are unrelated. Also inspect expected counts and residuals.`;
             return bilingualHtml(japanese, english);
         }
     },
@@ -4774,9 +4866,9 @@ export const InterpretationHelper = {
         let english = "";
 
         if (pEval.isSignificant) {
-            text += `この回帰モデルは、切片だけのモデルよりデータに合っていました (${pEval.text})。`;
+            text += `この回帰モデルは、<mark class="finding">切片だけのモデルよりデータに合っていました</mark> <span class="finding-stats">(${pEval.text})</span>。`;
             text += `この標本では、説明変数全体で「<strong>${depVar}</strong>」のばらつきの約<strong>${(r2 * 100).toFixed(1)}%</strong>を説明しています (R² = ${r2.toFixed(2)})。<br>`;
-            english += `The regression model fit the data better than an intercept-only model (${pEval.text}). In this sample, the explanatory variables accounted for about <strong>${(r2 * 100).toFixed(1)}%</strong> of the variability in <strong>${depVar}</strong> (R² = ${r2.toFixed(2)}).<br>`;
+            english += `The regression model <mark class="finding">fit the data better than an intercept-only model</mark> <span class="finding-stats">(${pEval.text})</span>. In this sample, the explanatory variables accounted for about <strong>${(r2 * 100).toFixed(1)}%</strong> of the variability in <strong>${depVar}</strong> (R² = ${r2.toFixed(2)}).<br>`;
 
             const sigCoeffs = coeffs.filter(c => c.p < 0.05);
             if (sigCoeffs.length > 0) {
@@ -4797,9 +4889,9 @@ export const InterpretationHelper = {
                 english += 'The overall model was informative, but no individual explanatory variable had a statistically clear relationship. Check overlap among predictors.';
             }
         } else {
-            text += `この回帰モデルは、今回のデータでは切片だけのモデルよりよいとは判断できませんでした (${formatPValue(p, { html: true })})。<br>`;
+            text += `この回帰モデルは、今回のデータでは<mark class="finding">切片だけのモデルよりよいとは判断できませんでした</mark> <span class="finding-stats">(${formatPValue(p, { html: true })})</span>。<br>`;
             text += `ただし、この結果だけで「予測に使えない」とは決められません。別のデータでも精度を確かめます。`;
-            english += `This regression model did not fit statistically better than an intercept-only model in this sample (${formatPValue(p, { html: true })}).<br>This result does not establish that the model has no predictive value. Evaluate it with new data.`;
+            english += `This regression model <mark class="finding">did not fit statistically better than an intercept-only model in this sample</mark> <span class="finding-stats">(${formatPValue(p, { html: true })})</span>.<br>This result does not establish that the model has no predictive value. Evaluate it with new data.`;
         }
         text += '<br>回帰係数から関係の向きは読めますが、この分析だけで原因と結果は決められません。';
         english += '<br>Regression coefficients describe conditional relationships; this analysis alone does not establish cause and effect.';
@@ -4830,17 +4922,17 @@ export const InterpretationHelper = {
         const higherGroup = meanRank1 > meanRank2 ? groups[0] : groups[1];
 
         if (pEval.isSignificant) {
-            text += `${groups[0]}と${groups[1]}では、順位の分布に統計上はっきりした違いがありました (${pEval.text})。<br>`;
+            text += `${groups[0]}と${groups[1]}では、順位の分布に<mark class="finding">統計上はっきりした違いがありました</mark> <span class="finding-stats">(${pEval.text})</span>。<br>`;
             text += `平均順位は<strong>${higherGroup}</strong>の方が高く、値も大きい傾向です。<br>`;
             text += `差の大きさ: <em>r</em> = ${r.toFixed(2)} [${effectSizeText}]`;
         } else {
-            text += `${groups[0]}と${groups[1]}の順位の違いは、今回のデータでは統計上はっきりしませんでした (${pEval.text})。<br>`;
+            text += `${groups[0]}と${groups[1]}の順位の違いは、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(${pEval.text})</span>。<br>`;
             text += `平均順位: ${groups[0]} = ${meanRank1.toFixed(2)}, ${groups[1]} = ${meanRank2.toFixed(2)}。<br>`;
             text += `差の大きさ: <em>r</em> = ${r.toFixed(2)} [${effectSizeText}]。ただし、この結果だけで「同じ分布」とは決められません。`;
         }
         const english = pEval.isSignificant
-            ? `The rank distributions of <strong>${groups[0]}</strong> and <strong>${groups[1]}</strong> differed statistically (${pEval.text}).<br><strong>${higherGroup}</strong> had the higher mean rank and tended to have larger values.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]`
-            : `The rank-distribution difference between <strong>${groups[0]}</strong> and <strong>${groups[1]}</strong> was not statistically clear in this sample (${pEval.text}).<br>Mean ranks: ${groups[0]} = ${meanRank1.toFixed(2)}, ${groups[1]} = ${meanRank2.toFixed(2)}.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]. This result does not establish that the distributions are identical.`;
+            ? `The rank distributions of <strong>${groups[0]}</strong> and <strong>${groups[1]}</strong> <mark class="finding">differed statistically</mark> <span class="finding-stats">(${pEval.text})</span>.<br><strong>${higherGroup}</strong> had the higher mean rank and tended to have larger values.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]`
+            : `The rank-distribution difference between <strong>${groups[0]}</strong> and <strong>${groups[1]}</strong> was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(${pEval.text})</span>.<br>Mean ranks: ${groups[0]} = ${meanRank1.toFixed(2)}, ${groups[1]} = ${meanRank2.toFixed(2)}.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]. This result does not establish that the distributions are identical.`;
         return bilingualHtml(text, english);
     },
 
@@ -4868,19 +4960,19 @@ export const InterpretationHelper = {
         if (pEval.isSignificant) {
             const higher = median1 > median2 ? var1 : var2;
             const lower = median1 > median2 ? var2 : var1;
-            text += `「<strong>${var1}</strong>」と「<strong>${var2}</strong>」には、統計上はっきりした変化がありました (${pEval.text})。<br>`;
+            text += `「<strong>${var1}</strong>」と「<strong>${var2}</strong>」には、<mark class="finding">統計上はっきりした変化がありました</mark> <span class="finding-stats">(${pEval.text})</span>。<br>`;
             text += `表示上の中央値は、<strong>${higher}</strong>の方が<strong>${lower}</strong>より高い結果です。<br>`;
             text += `変化の大きさ: <em>r</em> = ${r.toFixed(2)} [${effectSizeText}]`;
         } else {
-            text += `「<strong>${var1}</strong>」と「<strong>${var2}</strong>」の変化は、今回のデータでは統計上はっきりしませんでした (${pEval.text})。<br>`;
+            text += `「<strong>${var1}</strong>」と「<strong>${var2}</strong>」の変化は、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(${pEval.text})</span>。<br>`;
             text += `中央値: ${var1} = ${median1.toFixed(2)}, ${var2} = ${median2.toFixed(2)}。<br>`;
             text += `変化の大きさ: <em>r</em> = ${r.toFixed(2)} [${effectSizeText}]。ただし、この結果だけで「変化がない」とは決められません。`;
         }
         const higherEn = median1 > median2 ? var1 : var2;
         const lowerEn = median1 > median2 ? var2 : var1;
         const english = pEval.isSignificant
-            ? `<strong>${var1}</strong> and <strong>${var2}</strong> showed a statistically clear change (${pEval.text}).<br>The displayed median was higher for <strong>${higherEn}</strong> than for <strong>${lowerEn}</strong>.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]`
-            : `The change between <strong>${var1}</strong> and <strong>${var2}</strong> was not statistically clear in this sample (${pEval.text}).<br>Medians: ${var1} = ${median1.toFixed(2)}, ${var2} = ${median2.toFixed(2)}.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]. This result does not establish that there was no change.`;
+            ? `<strong>${var1}</strong> and <strong>${var2}</strong> showed <mark class="finding">a statistically clear change</mark> <span class="finding-stats">(${pEval.text})</span>.<br>The displayed median was higher for <strong>${higherEn}</strong> than for <strong>${lowerEn}</strong>.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]`
+            : `The change between <strong>${var1}</strong> and <strong>${var2}</strong> was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(${pEval.text})</span>.<br>Medians: ${var1} = ${median1.toFixed(2)}, ${var2} = ${median2.toFixed(2)}.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]. This result does not establish that there was no change.`;
         return bilingualHtml(text, english);
     }
 };

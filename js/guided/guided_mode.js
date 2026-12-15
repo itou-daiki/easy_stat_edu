@@ -434,6 +434,8 @@ function render() {
     const showVariables = state.purpose && state.purpose !== 'overview' && (!needsDesign || state.design);
     const isOverview = state.purpose === 'overview';
     const dataLoaded = hasData();
+    const nextStep = document.getElementById('go-to-analysis');
+    if (nextStep) nextStep.hidden = !dataLoaded;
     const pending = dataLoaded && showVariables ? pendingStep() : null;
 
     const purposeQuestion = question(number++, pick('何を調べたいですか？', 'What do you want to find out?'),
@@ -454,7 +456,19 @@ function render() {
         ${dataLoaded ? `<p class="guided-lead">${pick(
             '調べたいことと使う列を選ぶと、データに合う手法を提案します。',
             'Choose a question and columns to get a suggested method.'
-        )}</p>` : ''}
+        )}</p>` : `<p class="guided-no-data">${getErrorMessage('no_data')}</p>`}
+        ${purposeQuestion}
+        ${designQuestion}
+        ${variableQuestion}
+        ${showVariables || isOverview ? `
+            <div class="guided-actions">
+                <button type="button" id="guided-run-btn" class="guided-run-btn" ${dataLoaded && !pending ? '' : 'disabled'}
+                    ${pending ? 'aria-describedby="guided-run-status"' : ''}>
+                    ${isOverview ? pick('データの全体像を見る', 'View the overview') : pick('分析する', 'Analyze')}
+                </button>
+                ${pending ? `<p id="guided-run-status" class="guided-run-status">${pending}</p>` : ''}
+                <p class="guided-error" role="alert">${state.error ? escapeHtml(state.error) : ''}</p>
+            </div>` : ''}
         ${dataLoaded ? `
             <div class="guided-ai-consult">
                 <div class="guided-ai-consult-copy">
@@ -467,18 +481,6 @@ function render() {
                     ${pick('このデータから何がわかりそうかChatGPTに聞く', 'Ask ChatGPT what this data can show')}
                 </button>
                 ${state.aiStatus ? `<p id="guided-ai-status" class="guided-ai-status" role="status" aria-live="polite">${escapeHtml(state.aiStatus)}</p>` : ''}
-            </div>` : `<p class="guided-no-data">${getErrorMessage('no_data')}</p>`}
-        ${purposeQuestion}
-        ${designQuestion}
-        ${variableQuestion}
-        ${showVariables || isOverview ? `
-            <div class="guided-actions">
-                <button type="button" id="guided-run-btn" class="guided-run-btn" ${dataLoaded && !pending ? '' : 'disabled'}
-                    ${pending ? 'aria-describedby="guided-run-status"' : ''}>
-                    ${isOverview ? pick('データの全体像を見る', 'View the overview') : pick('分析する', 'Analyze')}
-                </button>
-                ${pending ? `<p id="guided-run-status" class="guided-run-status">${pending}</p>` : ''}
-                <p class="guided-error" role="alert">${state.error ? escapeHtml(state.error) : ''}</p>
             </div>` : ''}
     `;
 }
@@ -679,19 +681,36 @@ function refocus(selector) {
     panel.querySelector(selector)?.focus();
 }
 
+function revealNextQuestion(previous) {
+    const selected = panel.querySelector(`input[name="${previous.name}"]:checked`);
+    if (!selected) return;
+    selected.focus({ preventScroll: true });
+    // Keep keyboard users on the radio group while they move through its choices.
+    if (selected.matches(':focus-visible')) {
+        selected.scrollIntoView({ block: 'nearest' });
+        return;
+    }
+    const next = selected.closest('.guided-question').nextElementSibling;
+    if (!next?.matches('.guided-question, .guided-actions')) return;
+    const rect = next.getBoundingClientRect();
+    if (rect.top + Math.min(160, rect.height) > window.innerHeight) {
+        next.scrollIntoView({ block: 'start' });
+    }
+}
+
 function handleChange(event) {
     const { target } = event;
     if (target.name === 'guided-purpose') {
         resetSelectionsFor(target.value);
         render();
-        refocus(`input[name="guided-purpose"][value="${target.value}"]`);
+        revealNextQuestion(target);
         return;
     }
     if (target.name === 'guided-design') {
         state.design = target.value;
         state.error = '';
         render();
-        refocus(`input[name="guided-design"][value="${target.value}"]`);
+        revealNextQuestion(target);
         return;
     }
     const field = target.dataset.guidedField;
@@ -813,6 +832,10 @@ export function initGuidedMode(dependencies) {
     const navigation = document.getElementById('navigation-section');
     const featureGrid = navigation?.querySelector('.feature-grid');
     if (!navigation || !featureGrid) return;
+    document.getElementById('go-to-analysis')?.addEventListener('click', () => {
+        navigation.querySelector('h2').focus({ preventScroll: true });
+        navigation.scrollIntoView({ block: 'start' });
+    });
 
     modeSwitch = document.createElement('div');
     modeSwitch.id = 'ui-mode-switch';
@@ -832,7 +855,7 @@ export function initGuidedMode(dependencies) {
     panel.addEventListener('click', handleClick);
     panel.addEventListener('change', handleChange);
 
-    navigation.insertBefore(modeSwitch, featureGrid);
+    navigation.querySelector('.analysis-choice-header').append(modeSwitch);
     navigation.insertBefore(panel, featureGrid);
 
     setUiMode(readMode());

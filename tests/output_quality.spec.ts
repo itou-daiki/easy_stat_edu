@@ -103,6 +103,17 @@ test('correlation values and matrix headers stay separate from editable axis tit
     await editors.last().locator('summary').click();
     await editors.last().locator('[data-visualization-control=y-axis]').uncheck();
     await expect(matrixLabels).toHaveCount(1);
+    const points = page.locator('#scatter-matrix .scatterlayer .point');
+    const coefficients = page.locator('#scatter-matrix .textpoint text');
+    const originalPoints = await points.count();
+    const matrixValues = editors.last().locator('[data-visualization-control=data-labels]');
+    await expect(coefficients).toHaveCount(3);
+    await matrixValues.uncheck();
+    await expect(coefficients).toHaveCount(0);
+    await expect(points).toHaveCount(originalPoints);
+    await matrixValues.check();
+    await expect(coefficients).toHaveCount(3);
+    await expect(points).toHaveCount(originalPoints);
 });
 
 test('two-way means clear the error bars and the legend leaves room on a phone', async ({page}) => {
