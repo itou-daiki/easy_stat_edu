@@ -1,5 +1,5 @@
-import { getLocale } from './i18n.js?v=20260830-beginner-v5';
-import { MANUAL_CONTENT_EN, MANUAL_SIDEBAR_EN } from './manual_content_en.js?v=20260830-beginner-v5';
+import { getLocale } from './i18n.js?v=20261215';
+import { MANUAL_CONTENT_EN, MANUAL_SIDEBAR_EN } from './manual_content_en.js?v=20261215';
 
 let japaneseSidebarHtml = '';
 let japaneseContentHtml = '';

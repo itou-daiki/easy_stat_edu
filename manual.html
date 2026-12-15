@@ -12,7 +12,7 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=20261006-dodgerblue-v3">
+    <link rel="stylesheet" href="css/style.css?v=20261215">
 
     <style>
         :root {
@@ -496,6 +496,7 @@
                     <ol>
                         <li><strong>先に自分で読む：</strong>「今回の結果を簡単に説明すると」で、結果の中心を確認します。</li>
                         <li><strong>渡す内容を見る：</strong>「AIに渡す内容と説明設定」で、「高校生向け（やさしく）」「標準」「研究・論文向け（詳しく）」を選び、表と要約を確認します。原データは通常含めません。</li>
+                        <li>ChatGPTを開くと、依頼文がURLや履歴に残る場合があります。原データを含めると、ChatGPTは先頭5行、コピー・Geminiは10行までが対象です。列名・表・自由記述にも個人情報がないか確かめてください。</li>
                         <li><strong>回答を照合する：</strong>AIが示した数値とT1などの根拠を、画面の結果表と1つずつ照らします。</li>
                     </ol>
                     <p><strong>AIに頼めること：</strong>難しい指標の言い換え、レポート文の下書き、次の確認候補の整理です。</p>
@@ -944,8 +945,11 @@
                 <ul>
                     <li>頻度ワードクラウドの大きさは出現回数、TF-IDFワードクラウドの大きさは文書を特徴づける度合いです。</li>
                     <li>語の色は品詞を表します。画像下の凡例で、名詞・動詞・形容詞などを確認します。</li>
-                    <li>共起ネットワークは、同じ文または文書に現れた語のJaccard係数を表示します。「強い順」か「係数の下限」で線を絞れます。線があるだけで意味的・因果的な関係があるとは限りません。</li>
-                    <li>カテゴリ列を指定すると、カテゴリごとのワードクラウドと共起ネットワークが連続表示されます。各群の文書数が大きく異なる場合は、頻度だけでなくTF-IDFと原文も確認します。</li>
+                    <li><strong>語を数える：</strong>まず高速分かち書きで傾向を見ます。「学んだ」「学びたい」を「学ぶ」にまとめるには、解析方法をMeCabに変えます。辞書は初回約14 MBで、文章はブラウザ内で処理します。品詞の絞り込みや、分けたくない語の指定は「抽出・共起の詳細設定」で行います。</li>
+                    <li><strong>線の強さを確かめる：</strong>「数学」か「英語」が出た10文のうち、両方が出た文が4文なら、Jaccard係数は4÷10＝0.4です。文書単位に変えると、同じ回答の別の文に出た語も共起します。1つの単位で繰り返しても1回です。</li>
+                    <li>円の大きさは出現回数です。同じ語群の中は実線、別の語群を結ぶ線は破線です。距離だけで関連の強さを判断せず、線と原文を確かめます。上位の境界が同点なら指定本数を超えます。係数の下限を指定した場合、上位本数は使いません。</li>
+                    <li><strong>群を比べる：</strong>カテゴリ列を選ぶと、群間比較表、語とカテゴリの図、各群の結果が続きます。四角はカテゴリ、円の色は線がつながったカテゴリ数です。群の平均をそろえた場合は調整後の値で線を選びます。元の係数は「線の内訳と計算方法」にあります。</li>
+                    <li>各群の特徴語表は、他群より文書率が高い語をJaccard係数順に示します。特徴度の雲は調整済み標準化残差を使います。人数が異なるときは文書率を比べ、語を押して原文を確かめてください。KH Coderとは語の抽出条件や配置が異なり、同じ結果になるとは限りません。</li>
                     <li>ノードや語を選び、KWICで前後文脈を読んでから解釈します。</li>
                 </ul>
                 <div class="mini-checklist">
@@ -1050,8 +1054,8 @@
         });
     </script>
     <script type="module">
-        import { initializeI18n } from './js/i18n.js?v=20260830-beginner-v5';
-        import { initializeManualI18n } from './js/manual_i18n.js?v=20260830-beginner-v5';
+        import { initializeI18n } from './js/i18n.js?v=20261215';
+        import { initializeManualI18n } from './js/manual_i18n.js?v=20261215';
         initializeManualI18n();
         initializeI18n(document);
     </script>

@@ -10,7 +10,7 @@ const ENGLISH_TEXT = new Map([
     ['使い方マニュアル', 'User Guide'],
     ['表示言語', 'Display language'],
     ['可視化ライブラリを読み込み中...', 'Loading visualization libraries...'],
-    ['ブラウザ上で簡単かつ高速に統計分析　-データ駆動型探究を促進-', 'Fast, browser-based statistical analysis for data-driven inquiry'],
+    ['ブラウザで使える統計分析ツール', 'Fast, browser-based statistical analysis'],
     ['生成AIによる解釈支援', 'Generative AI interpretation support'],
     ['未設定', 'Not configured'],
     ['設定済み', 'Configured'],
@@ -328,6 +328,12 @@ const ENGLISH_TEXT = new Map([
     ,['分析するテキスト変数（必須）:', 'Text variable to analyze (required):']
     ,['カテゴリ変数（任意・比較用）:', 'Category variable for comparison (optional):']
     ,['抽出・共起の詳細設定', 'Term extraction and co-occurrence settings']
+    ,['日本語の解析方法', 'Japanese tokenizer']
+    ,['高速分かち書き', 'Fast segmentation']
+    ,['MeCabで基本形と品詞を調べる（初回約14 MB）', 'MeCab dictionary forms and POS (about 14 MB)']
+    ,['集計する品詞', 'Parts of speech to include']
+    ,['MeCab辞書を読み込み中…', 'Loading MeCab dictionary…']
+    ,['読み込みを中止', 'Cancel loading']
     ,['変数名:', 'Variable:']
     ,['統計量:', 'Statistics:']
     ,['平均:', 'Mean:']
@@ -646,8 +652,10 @@ const ENGLISH_TEXT = new Map([
     ,['高校生向け（やさしく）', 'For high school students']
     ,['標準', 'Standard']
     ,['研究・論文向け（詳しく）', 'Research and publication']
-    ,['機微情報候補を自動マスクした原データ先頭10件を含める', 'Include the first 10 raw rows after automatically masking likely sensitive information']
-    ,['生徒氏名・ID・連絡先などの機微情報候補は自動で非表示にします。オフにすると原データ行を送らず、要約統計量と画面の結果表だけを使います。自由記述に個人名や機密情報が含まれる場合はオフにしてください。', 'Potentially sensitive columns such as student names, IDs, and contact details are automatically masked. Turning this off excludes raw rows and uses only summary statistics and on-screen result tables. Turn it off if free-text fields contain personal or confidential information.']
+    ,['原データも含める（ChatGPTは先頭5行、その他は10行まで）', 'Include raw data (first 5 rows for ChatGPT, up to 10 otherwise)']
+    ,['通常は集計結果や結果表を使います。氏名やIDなどは自動で隠しますが、見落とすことがあります。送信前に内容を確認してください。', 'Summaries and result tables are used by default. Automatic masking can miss names or IDs. Check the contents before sharing.']
+    ,['前のページ', 'Previous page']
+    ,['次のページ', 'Next page']
     ,['AIに渡す内容を確認', 'Preview AI content']
     ,['AIへ渡す内容', 'Content provided to AI']
     ,['Geminiまたはコピー先のAIへ渡す内容を確認します', 'Preview exactly what will be provided to Gemini or another AI service']
@@ -788,7 +796,16 @@ const ENGLISH_TEXT = new Map([
     ,['共起の単位', 'Co-occurrence unit']
     ,['文書（1行）', 'Document (one line)']
     ,['ネットワークの語数', 'Terms in network']
-    ,['表示する線の上限', 'Maximum edges']
+    ,['上位の線の数（同点を含む）', 'Top edges (include ties)']
+    ,['共起の最小DF（文・文書数）', 'Minimum units containing a term (DF)']
+    ,['語とカテゴリの図で、群ごとの係数の平均をそろえる', 'Adjust for group means in the term–category graph']
+    ,['共起ネットワーク（語とカテゴリ）', 'Co-occurrence network (terms and categories)']
+    ,['線の内訳と計算方法', 'Edge counts and calculations']
+    ,['相手の語', 'Other term']
+    ,['両方', 'Both']
+    ,['少なくとも一方', 'Either']
+    ,['調整後', 'Adjusted']
+    ,['他群より文書率の高い語をJaccard係数順に表示します。zは他群との差の目安です。', 'Terms with higher document rates than in other groups, ranked by Jaccard similarity. The z score measures the standardized difference.']
     ,['線の絞り込み', 'Edge filter']
     ,['Jaccard係数が強い順', 'Strongest Jaccard coefficients']
     ,['Jaccard係数の下限を指定', 'Set a minimum Jaccard coefficient']
@@ -896,7 +913,7 @@ const ENGLISH_TEXT = new Map([
     ,['照合して利用:', 'Verify before use:']
     ,['AIの説明は誤ることがあります。主要な数値・p値・効果量は画面の結果表で確認してください。', 'AI explanations can be wrong. Verify the main values, p values, and effect sizes against the result tables on this page.']
     ,['Geminiへ直接接続する場合、初期設定では分析対象列の要約統計量・結果表・妥当性チェックだけが送信対象となり、原データ行や自由記述例は含めません。 使用モデルはGemini 3.7 Flashで、利用できない場合は3.6 Flash、3.5 Flash-Liteの順に切り替えます。 Geminiへの直接接続にはInteractions APIを使用し、API側の会話保存を無効にします。ただし、無料枠に送った内容のデータ利用条件は別に適用されます。', 'By default, direct Gemini access sends summary statistics, result tables, and validity checks for the analyzed variables; raw rows and free-text examples are excluded. easyStat uses Gemini 3.7 Flash, then 3.6 Flash and 3.5 Flash-Lite as fallbacks. Direct access uses the Interactions API with API-side conversation storage disabled, but the free-tier data-use terms still apply.']
-    ,['Gemini APIは18歳未満が利用し得るAPIクライアントでは使用できません。また、公開WebページではAPIキーを安全に保管できません。このため公開版は「AI用テキストをコピー」だけを提供し、直接接続はローカル実行時の成人利用に限定しています。 無料枠では入力と回答がGoogleの製品改善に使われる場合があります。個人情報、成績原票、自由記述などの機密データは送信しないでください。', 'The Gemini API may not be used in an API client likely to be accessed by anyone under 18, and a public web page cannot securely store an API key. The public version therefore provides Copy text for AI only; direct access is limited to local use by adults. Free-tier inputs and outputs may be used by Google for product improvement. Do not submit personal information, student records, identifiable free text, or confidential data.']
+    ,['Gemini APIは18歳未満が利用し得るAPIクライアントでは使用できません。また、公開WebページではAPIキーを安全に保管できません。このため公開版で利用できるのは依頼文のコピーとChatGPTへのリンクで、直接接続はローカル実行時の成人利用に限定しています。 無料枠では入力と回答がGoogleの製品改善に使われる場合があります。個人情報、成績原票、自由記述などの機密データは送信しないでください。', 'The Gemini API may not be used in an API client likely to be accessed by anyone under 18, and a public web page cannot securely store an API key. The public version offers prompt copying and a link to ChatGPT; direct access is limited to local use by adults. Free-tier inputs and outputs may be used by Google for product improvement. Do not submit personal information, student records, identifiable free text, or confidential data.']
     ,['AIとの会話を消去', 'Clear AI conversation']
     ,['会話を消去', 'Clear conversation']
     ,['閉じる', 'Close']

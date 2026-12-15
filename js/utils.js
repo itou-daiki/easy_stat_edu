@@ -57,6 +57,15 @@ export function isMissingCell(value) {
     return value == null || (typeof value === 'string' && value.trim() === '');
 }
 
+export function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 /**
  * セルの値を数値に変換する。欠損（null・空文字）は 0 ではなく NaN にする。
  * （Number(null) が 0 になり、欠損が0点として計算されるのを防ぐ）
@@ -351,98 +360,82 @@ export function renderDataPreview(containerId, data, title = 'データプレビ
         return null;
     }
 
-    // 内部状態
+    const pageSize = 100;
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     let currentData = [...data];
-    let originalData = [...data];
-    let sortState = { column: null, direction: 'asc' };
+    let offset = 0;
 
-    // ソート処理
-    function handleSort(column) {
-        if (sortState.column === column) {
-            sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
-        } else {
-            sortState.column = column;
-            sortState.direction = 'asc';
-        }
-
-        currentData.sort((a, b) => {
-            const valA = a[column];
-            const valB = b[column];
-            const direction = sortState.direction === 'asc' ? 1 : -1;
-
-            if (valA === null || valA === undefined) return 1 * direction;
-            if (valB === null || valB === undefined) return -1 * direction;
-
-            if (typeof valA === 'number' && typeof valB === 'number') {
-                return (valA - valB) * direction;
-            }
-
-            return String(valA).localeCompare(String(valB), undefined, { numeric: true, sensitivity: 'base' }) * direction;
-        });
-
-        renderTable();
-    }
-
-    // テーブルのレンダリング
     function renderTable() {
-        const columns = Object.keys(currentData[0]);
-        let tableHtml = `
-            <h5>${title} (${currentData.length}行 × ${columns.length}列)</h5>
-            <div class="table-container" style="overflow-x: auto; max-height: min(600px, 70vh); overflow-y: auto;">
-            <table class="table">
-                <thead>
-                    <tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 10;">
-        `;
-
-        columns.forEach(col => {
-            let indicator = '';
-            if (sortState.column === col) {
-                indicator = sortState.direction === 'asc' ? ' <i class="fas fa-sort-up"></i>' : ' <i class="fas fa-sort-down"></i>';
-            }
-            tableHtml += `<th data-column="${col}" style="cursor: pointer;">${col}${indicator}</th>`;
-        });
-
-        tableHtml += `
-                    </tr>
-                </thead>
-                <tbody>
-        `;
-
-        currentData.forEach(row => {
-            tableHtml += '<tr>';
-            columns.forEach(col => {
-                const value = row[col];
-                tableHtml += `<td>${value != null ? value : ''}</td>`;
-            });
-            tableHtml += '</tr>';
-        });
-
-        tableHtml += `
-                </tbody>
-            </table>
+        const columns = Object.keys(currentData[0] || {});
+        const count = currentData.length;
+        container.innerHTML = `
+            <div class="preview-heading">
+                <h5>${escapeHtml(title)} (${count}行 × ${columns.length}列)</h5>
+                ${count > pageSize ? `<div class="preview-pages">
+                    <button type="button" aria-label="前のページ" title="前のページ"><i class="fas fa-chevron-left"></i></button>
+                    <span role="status"></span>
+                    <button type="button" aria-label="次のページ" title="次のページ"><i class="fas fa-chevron-right"></i></button>
+                </div>` : ''}
             </div>
-        `;
+            <div class="table-container" style="overflow: auto; max-height: min(600px, 70vh);">
+                <table class="table" data-i18n-ignore>
+                    <thead><tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 10;">
+                        ${columns.map(col => `<th scope="col" data-column="${escapeHtml(col)}"><button type="button" class="preview-sort">${escapeHtml(col)} <i class="fas fa-sort"></i></button></th>`).join('')}
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>`;
+        const viewport = container.querySelector('.table-container');
+        const tbody = viewport.querySelector('tbody');
+        const [prev, next] = container.querySelectorAll('.preview-pages button');
+        const range = container.querySelector('.preview-pages span');
 
-        container.innerHTML = tableHtml;
+        function showPage(start) {
+            offset = start;
+            const end = Math.min(start + pageSize, count);
+            tbody.innerHTML = currentData.slice(start, end).map(row =>
+                '<tr>' + columns.map(col => `<td>${escapeHtml(row[col])}</td>`).join('') + '</tr>'
+            ).join('');
+            viewport.scrollTop = 0;
+            if (range) {
+                range.textContent = `${start + 1}–${end} / ${count}`;
+                prev.disabled = !start;
+                next.disabled = end >= count;
+            }
+        }
+        prev?.addEventListener('click', () => showPage(offset - pageSize));
+        next?.addEventListener('click', () => showPage(offset + pageSize));
 
-        // ソートイベントリスナーを再設定
-        container.querySelectorAll('th[data-column]').forEach(th => {
-            th.addEventListener('click', () => handleSort(th.dataset.column));
+        // 表示するページだけを描画する。並べ替えは分析用データと独立した全行に適用する。
+        viewport.querySelectorAll('th[data-column]').forEach(th => {
+            th.addEventListener('click', () => {
+                const column = th.dataset.column;
+                const direction = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+                const active = viewport.querySelector('[aria-sort]');
+                active?.removeAttribute('aria-sort');
+                if (active) active.querySelector('i').className = 'fas fa-sort';
+                th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+                th.querySelector('i').className = direction === 1 ? 'fas fa-sort-up' : 'fas fa-sort-down';
+                currentData.sort((a, b) => {
+                    const x = a[column], y = b[column];
+                    if (x == null || y == null) return Number(x == null) - Number(y == null);
+                    return direction * (typeof x === 'number' && typeof y === 'number'
+                        ? x - y : collator.compare(x, y));
+                });
+                showPage(0);
+            });
         });
+        showPage(offset);
     }
 
-    // 初期レンダリング
     renderTable();
-
-    // 外部からアクセス可能なメソッド
     return {
-        updateData: (newData) => {
+        updateData: newData => {
             currentData = [...newData];
-            originalData = [...newData];
-            sortState = { column: null, direction: 'asc' };
+            offset = 0;
             renderTable();
         },
-        refresh: () => renderTable()
+        refresh: renderTable
     };
 }
 
@@ -469,7 +462,7 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
     const allColumns = Object.keys(data[0]);
 
     let tableHtml = `
-        <h5>${title}</h5>
+        <h5>${escapeHtml(title)}</h5>
         <div class="table-container" style="overflow-x: auto; max-height: min(600px, 70vh); overflow-y: auto;">
         <table class="table">
             <thead>
@@ -500,7 +493,7 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
             if (values.length > 0) {
                 const jstat = jStat(values);
                 stats.mean = jstat.mean().toFixed(3);
-                stats.std = jstat.stdev(true).toFixed(3);
+                if (values.length > 1) stats.std = jstat.stdev(true).toFixed(3);
                 stats.min = jstat.min().toFixed(3);
                 stats.median = jstat.median().toFixed(3);
                 stats.max = jstat.max().toFixed(3);
@@ -514,7 +507,7 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
 
         tableHtml += `
             <tr>
-                <td><strong>${col}</strong></td>
+                <td data-i18n-ignore><strong>${escapeHtml(col)}</strong></td>
                 <td>${type}</td>
                 <td>${missingRate}%</td>
                 <td>${stats.mean}</td>
@@ -2145,9 +2138,9 @@ function resolveVisualizationDimensions(target, controls, defaults) {
             defaults.height
         );
     } else {
-        const responsiveAutoMinimum = width < 360
-            ? 320
-            : (width < 560 ? 300 : 240);
+        const responsiveAutoMinimum = target.classList.contains('tm-network-canvas') && width < 560
+            ? 540
+            : (width < 360 ? 320 : (width < 560 ? 300 : 240));
         const heightLimits = ratioKey === 'auto'
             ? { minimum: responsiveAutoMinimum, maximum: 1000 }
             : RATIO_VISUALIZATION_HEIGHT_LIMITS;

@@ -72,6 +72,7 @@ export const MANUAL_CONTENT_EN = `
             <ol>
                 <li><strong>Read first:</strong> open the non-AI result explanation and identify the main result yourself.</li>
                 <li><strong>Preview what will be shared:</strong> choose For high school students, Standard, or Research and publication, then inspect the tables and summaries. Leave raw rows off unless they are genuinely needed and safe to share.</li>
+                <li>Opening ChatGPT can put the prompt in the URL and browser history. Opting in includes up to 5 rows for ChatGPT or 10 for copy and Gemini. Check column names, tables and free text for personal information.</li>
                 <li><strong>Verify the answer:</strong> match every important value and evidence label such as T1 with the easyStat result table.</li>
             </ol>
             <p><strong>Useful for:</strong> restating difficult statistics, drafting a report, and organizing possible next checks.</p>
@@ -238,7 +239,14 @@ export const MANUAL_CONTENT_EN = `
         <h2><i class="fas fa-font"></i> Time series and text mining</h2>
         <p><strong>Time series:</strong> ensure observations are correctly ordered, then inspect the raw series, moving average, and autocorrelation. A visible trend or recurring pattern is descriptive and does not by itself identify a cause.</p>
         <p><strong>Text mining:</strong> select a text column or enter one document per line. Review term frequency, document frequency, TF-IDF, estimated part-of-speech rankings, KWIC, word clouds, and co-occurrence.</p>
-        <ul><li>Word-cloud size represents frequency, TF-IDF, or group distinctiveness according to the legend; color represents part of speech.</li><li>A co-occurrence edge represents Jaccard similarity within the selected unit. It is not proof of semantic or causal connection.</li><li>When a category is selected, compare all groups first, then review each group's tables, word clouds, and network in sequence.</li><li>Unequal document counts can distort raw frequencies. Compare document rates and TF-IDF, and read the original context in KWIC.</li><li>Fast tokenization and part-of-speech labels are approximations. Confirm important terms in context.</li></ul>
+        <ul>
+            <li>Fast segmentation estimates parts of speech. Choose MeCab to group Japanese inflections by dictionary form. It loads about 14 MB on first use and runs locally. Select parts of speech and custom terms in the extraction settings.</li>
+            <li>Word clouds use term frequency, TF-IDF, or a group’s adjusted residual. Color indicates part of speech.</li>
+            <li>If 4 of the 10 sentences containing either term contain both, Jaccard similarity is 0.4. Repetition within a unit counts once. Document units allow matches across sentences in the same response.</li>
+            <li>Circle size represents frequency. Solid lines join terms in a community, dashed lines link communities. Read edges and original contexts, not distances. Top edges include ties. A coefficient threshold replaces the edge count limit.</li>
+            <li>In category analysis, squares are groups. Circle color shows the number of linked groups. Adjusting group means changes edge selection and width. Open Edge counts and calculations for raw and adjusted values.</li>
+            <li>Compare document rates when group sizes differ. Distinctive terms with higher rates than in other groups are ranked by Jaccard. Check original contexts in KWIC. Extraction and layout can differ from KH Coder.</li>
+        </ul>
     </section>
 
     <section id="faq" class="content-section">

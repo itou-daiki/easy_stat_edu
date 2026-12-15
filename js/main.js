@@ -1,7 +1,8 @@
 // ==========================================
 // Imports
 // ==========================================
-import { showError, showLoadingMessage, hideLoadingMessage, toggleCollapsible, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
+import { showError, escapeHtml, isMissingCell, showLoadingMessage, hideLoadingMessage, toggleCollapsible, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
+import { loadScriptOnce } from './resource_loader.js';
 import { initGuidedMode, refreshGuidedMode, applyGuidedAnalysis } from './guided/guided_mode.js';
 import { buildAnalysisRationale, getResearchPurpose, installResearchPurposeField } from './ai_research_context.js';
 import { addProtectedTerms, getLocale, initializeI18n, registerBilingualHtml, setProtectedTerms, translateText } from './i18n.js';
@@ -836,7 +837,7 @@ let aiState = {
     apiKey: localGeminiDirectUseAllowed ? migratedGeminiKey : '',
     keyStorageMode: migratedGeminiKey && localGeminiDirectUseAllowed ? 'memory' : 'none',
     eligibilityConfirmed: false,
-    includeRawPreview: true,
+    includeRawPreview: false,
     explanationLevel: localStorage.getItem(AI_EXPLANATION_LEVEL_STORAGE) || 'standard',
     lastOutput: '',
     isGenerating: false,
@@ -1029,29 +1030,18 @@ function setupEventListeners() {
             }
         }
     });
-    demoBtn.addEventListener('click', () => {
-        document.getElementById('demo-modal').style.display = 'block';
-    });
-
-    // Close Modal logic
     const demoModal = document.getElementById('demo-modal');
-    const closeDemoModal = document.getElementById('close-demo-modal');
-
-    closeDemoModal.addEventListener('click', () => {
-        demoModal.style.display = 'none';
-    });
-
-    window.addEventListener('click', (event) => {
-        if (event.target === demoModal) {
-            demoModal.style.display = 'none';
-        }
+    demoBtn.addEventListener('click', () => demoModal.showModal());
+    document.getElementById('close-demo-modal').addEventListener('click', () => demoModal.close());
+    demoModal.addEventListener('click', event => {
+        if (event.target === demoModal) demoModal.close();
     });
 
     // Handle Demo Option Clicks
     document.querySelectorAll('.demo-option-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const fileName = btn.dataset.demo;
-            demoModal.style.display = 'none';
+            demoModal.close();
             loadDemoData(fileName);
         });
     });
@@ -1730,39 +1720,37 @@ export function parseTabularText(value) {
     const readOptions = { type: 'string', raw: true };
     if (source.includes('\t')) readOptions.FS = '\t';
 
-    const workbook = globalThis.XLSX.read(source, readOptions);
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
-    const rows = globalThis.XLSX.utils.sheet_to_json(sheet, {
-        header: 1,
-        raw: true,
-        defval: null,
-        blankrows: false
-    });
-    const hasValue = value => value != null && String(value).trim() !== '';
-    const populatedRows = rows.filter(row => Array.isArray(row) && row.some(hasValue));
+    return readFirstSheet(source, readOptions);
+}
 
-    if (populatedRows.length < 2) {
+function readFirstSheet(source, options) {
+    const workbook = XLSX.read(source, options);
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, {
+        header: 1, raw: true, defval: null, blankrows: false
+    });
+    const populated = rows.filter(row => row.some(cell => !isMissingCell(cell)));
+    if (populated.length < 2) {
         throw new Error('1行目に列名、2行目以降にデータを入力してください。');
     }
 
-    const columnCount = Math.max(...populatedRows.map(row => row.length));
-    const headerRow = populatedRows[0];
-    const usedHeaders = new Map();
-    const headers = Array.from({ length: columnCount }, (_, index) => {
-        const rawHeader = hasValue(headerRow[index]) ? String(headerRow[index]).trim() : `列${index + 1}`;
-        const occurrence = (usedHeaders.get(rawHeader) || 0) + 1;
-        usedHeaders.set(rawHeader, occurrence);
-        return occurrence === 1 ? rawHeader : `${rawHeader}_${occurrence}`;
+    // 先頭のデータ行が空欄の列も残し、元からある「A_2」などの名前は予約する。
+    const width = populated.reduce((max, row) => Math.max(max, row.length), 0);
+    const names = Array.from({ length: width }, (_, i) => {
+        const name = populated[0][i];
+        return isMissingCell(name) ? `列${i + 1}` : String(name).trim();
     });
-
-    const data = populatedRows.slice(1)
-        .filter(row => row.some(hasValue))
-        .map(row => Object.fromEntries(headers.map((header, index) => {
-            const cell = row[index];
-            return [header, hasValue(cell) ? cell : null];
-        })));
-
-    if (data.length === 0) throw new Error('読み込めるデータ行がありません。');
+    const reserved = new Set(names);
+    const counts = new Map();
+    const headers = names.map(name => {
+        let n = (counts.get(name) || 0) + 1;
+        while (n > 1 && reserved.has(`${name}_${n}`)) n++;
+        counts.set(name, n);
+        return n === 1 ? name : `${name}_${n}`;
+    });
+    const data = populated.slice(1).map(row => Object.fromEntries(headers.map((header, i) =>
+        [header, isMissingCell(row[i]) ? null : row[i]]
+    )));
     return { data, headers };
 }
 window.parseTabularText = parseTabularText;
@@ -1787,63 +1775,41 @@ function loadPastedTable() {
     }
 }
 
+let dataRequest = 0;
+
 function handleFile(file) {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        try {
-            const data = e.target.result;
-            let jsonData;
-
-            if (file.name.endsWith('.csv')) {
-                const workbook = XLSX.read(data, { type: 'string', raw: true });
-                jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-            } else {
-                const workbook = XLSX.read(data, { type: 'array' });
-                jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-            }
-
-            if (jsonData.length === 0) {
-                showError('ファイルにデータが含まれていません。');
-                return;
-            }
-            processData(file.name, jsonData);
-        } catch (error) {
-            console.error(error);
-            showError('ファイルの読み込みに失敗しました。');
-        }
-    };
-    if (file.name.endsWith('.csv')) {
-        reader.readAsText(file);
-    } else {
-        reader.readAsArrayBuffer(file);
-    }
+    return loadDataSource(file.name, () => file);
 }
 
-async function loadDemoData(fileName) {
+function loadDemoData(fileName) {
     showLoadingMessage(`デモデータ (${fileName}) を読み込み中...`);
-    try {
+    return loadDataSource(fileName, async () => {
         const response = await fetch(`./datasets/${fileName}`);
         if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+        return response;
+    });
+}
 
-        let jsonData;
-        if (fileName.endsWith('.csv')) {
-            const text = await response.text();
-            const workbook = XLSX.read(text, { type: 'string', raw: true });
-            jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-        } else {
-            const data = await response.arrayBuffer();
-            const workbook = XLSX.read(data, { type: 'array' });
-            jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-        }
-
-        processData(fileName, jsonData);
+async function loadDataSource(name, getSource) {
+    const request = ++dataRequest;
+    try {
+        const source = await getSource();
+        const csv = /\.csv$/i.test(name);
+        const input = csv ? await source.text() : await source.arrayBuffer();
+        if (request !== dataRequest) return;
+        const parsed = readFirstSheet(input, csv ? { type: 'string', raw: true } : { type: 'array' });
+        processData(name, parsed.data);
     } catch (error) {
+        if (request !== dataRequest) return;
         console.error(error);
-        showError(`デモデータ (${fileName}) の読み込みに失敗しました。`);
+        showError(getLocale() === 'en'
+            ? 'Cannot read the file. Check the headings and data in the first sheet.'
+            : 'ファイルを読み込めませんでした。先頭のシートに列名とデータがあるか確認してください。');
     }
 }
 
 function processData(fileName, jsonData) {
+    dataRequest++; // 表入力などが完了した後に、前の読み込み結果を反映しない。
     currentData = jsonData;
 
     const characteristics = analyzeDataCharacteristics(jsonData);
@@ -1867,12 +1833,6 @@ function processData(fileName, jsonData) {
     const dataPreviewSection = document.getElementById('data-preview-section');
     dataPreviewSection.style.display = 'block';
 
-    dataPreviewSection.querySelectorAll('.collapsible-header').forEach(header => {
-        const newHeader = header.cloneNode(true);
-        header.parentNode.replaceChild(newHeader, header);
-        newHeader.addEventListener('click', () => toggleCollapsible(newHeader));
-    });
-
     updateFeatureCards();
     hideLoadingMessage();
 }
@@ -1886,7 +1846,7 @@ function analyzeDataCharacteristics(data) {
         const values = data.map(row => row[col]).filter(val => val != null);
         if (values.length === 0) return;
 
-        const isNumeric = values.every(val => typeof val === 'number' || (typeof val === 'string' && val.trim() !== '' && !isNaN(Number(val))));
+        const isNumeric = values.every(val => typeof val === 'number' || (typeof val === 'string' && val.trim() !== '' && Number.isFinite(Number(val))));
 
         if (isNumeric) {
             characteristics.numericColumns.push(col);
@@ -2008,11 +1968,47 @@ function disableCard(card) {
     card.onclick = null;
 }
 
+let viewVersion = 0;
+let editors = null;
+let returnTarget = null;
+
+function clearAnalysis() {
+    disconnectResultExplanationObserver();
+    editors?.disconnect();
+    editors = null;
+    const root = document.getElementById('analysis-content');
+    root.querySelector('#analysis-results')?.__stopMining?.();
+    root.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
+    root.replaceChildren();
+}
+
+async function loadAnalysis(type) {
+    const dependencies = [];
+    if (!['analysis_support', 'data_processing', 'data_merge', 'factor_score', 'text_mining'].includes(type)) {
+        dependencies.push(loadScriptOnce('https://cdn.plot.ly/plotly-2.35.2.min.js', {
+            isReady: () => Boolean(window.Plotly?.newPlot)
+        }));
+    }
+    if (['pca', 'factor_analysis', 'regression_multiple'].includes(type)) {
+        dependencies.push(loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.7.0/math.min.js', {
+            isReady: () => Boolean(window.math)
+        }));
+    }
+    const version = new URL(import.meta.url).search;
+    const [module] = await Promise.all([import(`./analyses/${type}.js${version}`), ...dependencies]);
+    return module;
+}
+
 async function showAnalysisView(analysisType, options = {}) {
+    const version = ++viewVersion;
+    if (!currentAnalysisType) {
+        returnTarget = options.guided ? document.getElementById('guided-run-btn')
+            : featureGrid.querySelector(`[data-analysis="${analysisType}"]`);
+    }
     if (currentAnalysisType !== analysisType) {
         resetAIConversation();
-        aiState.includeRawPreview = true;
-        if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = true;
+        aiState.includeRawPreview = false;
+        if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = false;
         aiState.resultFingerprint = '';
         aiState.resultsStale = false;
         aiState.pendingAnalysisRun = false;
@@ -2027,17 +2023,18 @@ async function showAnalysisView(analysisType, options = {}) {
     const analysisArea = document.getElementById('analysis-area');
     const analysisContent = document.getElementById('analysis-content');
 
-    disconnectResultExplanationObserver();
-    analysisContent.innerHTML = `<div class="loading"><i class="fas fa-spinner fa-spin"></i> 分析モジュールを読み込み中...</div>`;
+    clearAnalysis();
+    analysisContent.innerHTML = '<div class="loading" role="status"><i class="fas fa-spinner fa-spin"></i> 分析モジュールを読み込み中...</div>';
 
     analysisHeader.style.display = 'flex';
     analysisArea.style.display = 'block';
 
     try {
-        const cacheBuster = Date.now();
-        const modulePath = `./analyses/${analysisType}.js?v=${cacheBuster}`;
-        const analysisModule = await import(modulePath);
-        installVisualizationEditors(analysisContent);
+        analysisHeader.querySelector('button')?.focus({ preventScroll: true });
+        if (analysisHeader.getBoundingClientRect().top < 0) analysisHeader.scrollIntoView();
+        const analysisModule = await loadAnalysis(analysisType);
+        if (version !== viewVersion) return;
+        editors = installVisualizationEditors(analysisContent);
         analysisModule.render(analysisContent, currentData, dataCharacteristics);
         registerAnalysisBilingualContent(analysisContent, analysisType);
         void typesetMathIn(analysisContent);
@@ -2046,24 +2043,31 @@ async function showAnalysisView(analysisType, options = {}) {
         organizeAnalysisLayout(analysisContent);
         installResultExplanationExpander(analysisContent, analysisType);
         if (options.guided) {
-            await applyGuidedAnalysis(analysisContent, options.guided);
+            await applyGuidedAnalysis(analysisContent, options.guided, () => version === viewVersion);
         }
         updateAIAssistVisibility();
     } catch (error) {
+        if (version !== viewVersion) return;
         console.error(error);
-        analysisContent.innerHTML = `<p class="error-message">分析機能の読み込みに失敗しました。(${analysisType}.js)<br>エラー詳細: ${error.message}<br><pre>${error.stack}</pre></p>`;
+        const english = getLocale() === 'en';
+        analysisContent.innerHTML = `<p role="alert">${english
+            ? 'Could not load this analysis. Check your connection and try again.'
+            : '分析を読み込めませんでした。通信状態を確認してください。'}</p>
+            <button type="button" class="btn-secondary">${english ? 'Retry' : '再試行'}</button>`;
+        analysisContent.querySelector('button').onclick = () => showAnalysisView(analysisType, options);
         updateAIAssistVisibility();
     }
 }
 
 window.backToHome = () => {
-    disconnectResultExplanationObserver();
+    ++viewVersion;
+    clearAnalysis();
     currentAnalysisType = null;
     currentAnalysisTitle = '';
     currentGuided = null;
     resetAIConversation();
-    aiState.includeRawPreview = true;
-    if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = true;
+    aiState.includeRawPreview = false;
+    if (aiIncludeRawPreviewInput) aiIncludeRawPreviewInput.checked = false;
     aiState.resultFingerprint = '';
     aiState.resultsStale = false;
     aiState.pendingAnalysisRun = false;
@@ -2072,6 +2076,8 @@ window.backToHome = () => {
     document.getElementById('navigation-section').style.display = 'block';
     document.getElementById('upload-section-main').style.display = 'block';
     updateAIAssistVisibility();
+    returnTarget?.focus();
+    returnTarget = null;
 };
 
 function enhanceAnalysisCards() {
@@ -5470,15 +5476,6 @@ function formatInlineMarkdown(text) {
         .replace(/__([^_]+)__/g, '<strong>$1</strong>')
         .replace(/\*([^*]+)\*/g, '<em>$1</em>')
         .replace(/_([^_]+)_/g, '<em>$1</em>');
-}
-
-function escapeHtml(text) {
-    return String(text || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
 }
 
 function normalizeText(text) {

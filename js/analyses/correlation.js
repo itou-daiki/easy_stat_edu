@@ -738,6 +738,8 @@ function plotScatterMatrix(variables, currentData, matrixData) {
 }
 
 export function render(container, currentData, characteristics) {
+    currentCorrelationMethod = 'pearson';
+    lastCorrelationState = null;
     const { numericColumns } = characteristics;
 
     container.innerHTML = String.raw`

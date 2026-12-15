@@ -29,7 +29,9 @@ test.describe('Cross-cutting quality contracts', () => {
         const manual = await manualResponse.text();
 
         expect(readme).toContain('分析・データ処理モジュール: 23機能');
-        expect(readme).toContain('公開版（GitHub Pagesなど）の任意の生成AI支援はコピー専用');
+        expect(readme).toContain('公開版では依頼文のコピーとChatGPTへのリンク');
+        expect(readme).toContain('URLに依頼文を含める');
+        expect(readme).toContain('原データは初期設定では含めません');
         expect(readme).toContain('Interactions API');
         expect(readme).toContain('`store: false`');
         expect(readme).toContain('ページのメモリ内だけ');
@@ -47,7 +49,7 @@ test.describe('Cross-cutting quality contracts', () => {
         expect(features).toContain('カテゴリごとのワードクラウドと共起ネットワークを連続表示');
         expect(features).toContain('必要な上限より小さい最大値を設定できません');
         expect(features).toContain('Gemini 3.7 Flash');
-        expect(features).toContain('公開版ではコピーだけ');
+        expect(features).toContain('公開版では依頼文のコピーとChatGPTへのリンク');
         expect(features).toContain('Interactions API');
         expect(features).toContain('画面読み上げ用のグラフ説明も依頼文から除外');
         expect(features).toContain('ブラウザの印刷機能でPDF保存');

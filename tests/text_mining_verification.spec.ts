@@ -85,6 +85,9 @@ test.describe('Text Mining Advanced Verification', () => {
         await expect(page.locator('#tm-overall canvas#overall-wordcloud')).toBeVisible({ timeout: 60000 });
         await expect(page.locator('#tm-overall canvas#overall-wordcloud-tfidf')).toBeVisible({ timeout: 60000 });
         await expect(page.locator('#tm-overall #overall-network canvas')).toBeVisible();
+        await expect(page.locator('#overall-network-legend')).toContainText('実線');
+        await expect(page.locator('#overall-network-legend')).toContainText('破線');
+        await expect(page.locator('#overall-network-legend')).toContainText(/N = \d+\s+E = \d+\s+D = 0\./);
         await expect(page.locator('#tm-overall', { hasText: '品詞別ランキング' })).toBeVisible();
         await expect(page.locator('#tm-overall', { hasText: '色分けの意味' })).toBeVisible();
         await expect(page.locator('#tm-overall', { hasText: 'ブラウザ内蔵（高速分かち書き）' })).toBeVisible();
@@ -147,6 +150,25 @@ test.describe('Text Mining Advanced Verification', () => {
 
         // 9. Verify all categories are rendered continuously, without a display-category dropdown
         await expect(page.locator('#tm-cat-select')).toHaveCount(0);
+        await expect(page.locator('#group-network canvas')).toBeVisible();
+        await expect(page.locator('#group-network-legend')).toContainText('四角はカテゴリ');
+        const edges = page.locator('#group-network').locator('..').locator('.tm-edge-details');
+        await edges.locator(':scope > summary').click();
+        await expect(edges.locator('tbody tr').first()).toBeVisible();
+        const counts = await edges.locator('tbody tr').evaluateAll(rows =>
+            rows.map(row => [...row.querySelectorAll('td')].slice(2).map(cell => Number(cell.textContent))));
+        expect(counts.length).toBeGreaterThan(0);
+        const stats = (await page.locator('#group-network-legend').innerText()).match(/N = (\d+)\s+E = (\d+)\s+D = ([\d.]+)/);
+        expect(stats).toBeTruthy();
+        const [, nodes, links, density] = stats!.map(Number);
+        expect(links).toBe(counts.length);
+        expect(density).toBeCloseTo(2 * links / (nodes * (nodes - 1)), 3);
+        for (const [both, either, raw, score] of counts) {
+            expect(raw).toBeCloseTo(both / either, 3);
+            expect(score).toBeGreaterThanOrEqual(0);
+            expect(score).toBeLessThanOrEqual(1);
+        }
+        await edges.locator(':scope > summary').click();
 
         const expectedCategories = ['１年', '２年', '３年'];
         const catHeaders = page.locator('#category-results .tm-category-section h4');

@@ -361,7 +361,7 @@ export function render(container, currentData, dataCharacteristics) {
         <div class="merge-container">
             <!-- 機能説明 -->
             <div class="collapsible-section" style="margin-bottom: 2rem;">
-                <div class="collapsible-header" style="background: linear-gradient(135deg, #e6f3ff 0%, #f0f9ff 100%); border-left: 5px solid #1e90ff; padding: 1.5rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; cursor: pointer;">
+                <div class="collapsible-header">
                     <h3 style="margin: 0; color: #1e90ff; font-size: 1.5rem; font-weight: bold; display: flex; align-items: center; gap: 1rem;">
                         <span style="background: #1e90ff; color: white; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 1.25rem;">
                             <i class="fas fa-object-group"></i>

@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>easyStat - ブラウザ統計分析アプリ</title>
 
-    <link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,19 +24,23 @@
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=20261028-size-v2">
+    <link rel="stylesheet" href="css/style.css?v=20261215">
 
     <script type="importmap">
         {
             "imports": {
-                "./js/utils.js": "./js/utils.js?v=20261028-size-v2",
+                "./js/utils.js": "./js/utils.js?v=20261215",
+                "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261215",
+                "./js/guided/guided_copy.js": "./js/guided/guided_copy.js?v=20261215",
+                "./js/analyses/text_mining/helpers.js": "./js/analyses/text_mining/helpers.js?v=20261215",
+                "./js/analyses/text_mining/visualization.js": "./js/analyses/text_mining/visualization.js?v=20261215",
                 "./js/ai_support.js": "./js/ai_support.js?v=20260830-beginner-v5",
-                "./js/i18n.js": "./js/i18n.js?v=20261028-size-v1",
+                "./js/i18n.js": "./js/i18n.js?v=20261215",
                 "./js/i18n_content_en.js": "./js/i18n_content_en.js?v=20261028-size-v1"
             }
         }
     </script>
-    <script type="module" src="js/main.js?v=20261008-ai-v1"></script>
+    <script type="module" src="js/main.js?v=20261215"></script>
 </head>
 
 <body>
@@ -56,11 +59,11 @@
     </div>
 
     <!-- Demo Data Selector Modal -->
-    <div id="demo-modal" class="modal">
+    <dialog id="demo-modal" class="modal" aria-labelledby="demo-title">
         <div class="modal-content demo-modal-content">
             <div class="modal-header">
-                <h3><i class="fas fa-database"></i> デモデータを選択</h3>
-                <span class="close-modal" id="close-demo-modal">&times;</span>
+                <h3 id="demo-title">デモデータを選択</h3>
+                <button type="button" class="close-modal" id="close-demo-modal" aria-label="閉じる" autofocus>&times;</button>
             </div>
             <p style="margin-bottom: 1.5rem; color: #64748b;">
                 分析目的に合わせたデータセットを選択してください。<br>
@@ -150,7 +153,7 @@
                 </button>
             </div>
         </div>
-    </div>
+    </dialog>
     <script>
         const showStartupError = function (message, allowRetry = true) {
             const loadingScreen = document.getElementById('loading-screen');
@@ -192,7 +195,7 @@
             <div class="app-bar">
                 <div class="app-brand">
                     <h1 class="hero-title">easyStat</h1>
-                    <p class="hero-subtitle">ブラウザ上で簡単かつ高速に統計分析　-データ駆動型探究を促進-</p>
+                    <p class="hero-subtitle">ブラウザで使える統計分析ツール</p>
                 </div>
                 <div class="hero-actions">
                     <div class="language-switcher" data-language-switcher role="radiogroup" aria-label="表示言語">
@@ -205,7 +208,6 @@
                     </a>
                 </div>
             </div>
-            <!-- 青い帯の下：作者（小さな文字は帯の外に置いて読みやすく） -->
             <div class="app-tagline">
                 <p class="hero-caption">Created by Dit-Lab.（Daiki ITO）</p>
             </div>
@@ -242,7 +244,7 @@
                         Geminiへの直接接続にはInteractions APIを使用し、API側の会話保存を無効にします。ただし、無料枠に送った内容のデータ利用条件は別に適用されます。
                     </p>
                     <p class="ai-config-note ai-config-warning">
-                        Gemini APIは18歳未満が利用し得るAPIクライアントでは使用できません。また、公開WebページではAPIキーを安全に保管できません。このため公開版は「AI用テキストをコピー」だけを提供し、直接接続はローカル実行時の成人利用に限定しています。
+                        Gemini APIは18歳未満が利用し得るAPIクライアントでは使用できません。また、公開WebページではAPIキーを安全に保管できません。このため公開版で利用できるのは依頼文のコピーとChatGPTへのリンクで、直接接続はローカル実行時の成人利用に限定しています。
                         無料枠では入力と回答がGoogleの製品改善に使われる場合があります。個人情報、成績原票、自由記述などの機密データは送信しないでください。
                     </p>
                     <p class="ai-config-policy-links">
@@ -697,10 +699,7 @@
         <div id="ai-assist-widget" class="ai-assist-widget collapsed" style="display: none;">
             <button type="button" id="ai-assist-toggle" class="ai-assist-toggle"
                 aria-expanded="false" aria-label="AI解釈補助を開く" title="AI解釈補助を開く">
-                <svg class="ai-sparkle-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M10 2.5c.45 3.9 2.6 6.05 6.5 6.5-3.9.45-6.05 2.6-6.5 6.5-.45-3.9-2.6-6.05-6.5-6.5 3.9-.45 6.05-2.6 6.5-6.5Z"/>
-                    <path d="M18 13.5c.25 2.1 1.4 3.25 3.5 3.5-2.1.25-3.25 1.4-3.5 3.5-.25-2.1-1.4-3.25-3.5-3.5 2.1-.25 3.25-1.4 3.5-3.5Z"/>
-                </svg>
+                <i class="far fa-comment-dots" aria-hidden="true"></i>
                 <strong class="ai-toggle-mark" aria-hidden="true">AI</strong>
                 <span>AI解釈補助</span>
             </button>
@@ -708,7 +707,7 @@
                 aria-label="生成AIによる解釈の補助">
                 <div class="ai-assist-header">
                     <div>
-                        <h4><svg class="ai-sparkle-icon ai-sparkle-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 2.5c.45 3.9 2.6 6.05 6.5 6.5-3.9.45-6.05 2.6-6.5 6.5-.45-3.9-2.6-6.05-6.5-6.5 3.9-.45 6.05-2.6 6.5-6.5Z"/><path d="M18 13.5c.25 2.1 1.4 3.25 3.5 3.5-2.1.25-3.25 1.4-3.5 3.5-.25-2.1-1.4-3.25-3.5-3.5 2.1-.25 3.25-1.4 3.5-3.5Z"/></svg>生成AIによる解釈の補助</h4>
+                        <h4>生成AIによる解釈の補助</h4>
                         <p id="ai-assist-status" aria-live="polite">分析を実行後、結果の読み取りを生成できます。</p>
                     </div>
                     <div class="ai-header-actions">
@@ -739,12 +738,12 @@
                             </select>
                         </label>
                         <label class="ai-setting-toggle ai-raw-data-toggle" for="ai-include-raw-preview">
-                            <input type="checkbox" id="ai-include-raw-preview" checked
+                            <input type="checkbox" id="ai-include-raw-preview"
                                 aria-describedby="ai-raw-data-warning"
                                 data-visualization-control data-ai-control>
-                            <span>機微情報候補を自動マスクした原データ先頭10件を含める</span>
+                            <span>原データも含める（ChatGPTは先頭5行、その他は10行まで）</span>
                         </label>
-                        <p id="ai-raw-data-warning">生徒氏名・ID・連絡先などの機微情報候補は自動で非表示にします。オフにすると原データ行を送らず、要約統計量と画面の結果表だけを使います。自由記述に個人名や機密情報が含まれる場合はオフにしてください。</p>
+                        <p id="ai-raw-data-warning">通常は集計結果や結果表を使います。氏名やIDなどは自動で隠しますが、見落とすことがあります。送信前に内容を確認してください。</p>
                         <button type="button" id="ai-preview-context-btn" class="btn-ai-secondary"
                             aria-expanded="false" aria-controls="ai-context-preview" disabled>
                             <i class="fas fa-eye"></i> AIに渡す内容を確認
@@ -793,7 +792,7 @@
                         <i class="fas fa-file-csv"></i> マスク済みCSVを保存
                     </button>
                     <button type="button" id="ai-generate-interpretation-btn" class="btn-ai-primary">
-                        <i class="fas fa-sparkles"></i> 解釈を生成
+                        <i class="fas fa-comment-dots"></i> 解釈を生成
                     </button>
                     <button type="button" id="ai-cancel-request-btn" class="btn-ai-cancel" hidden>
                         <i class="fas fa-stop"></i> 中止
@@ -1280,10 +1279,8 @@
     </div>
 
     <!-- JavaScript Libraries -->
-    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jstat@1.9.6/dist/jstat.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.7.0/math.min.js"></script>
 </body>
 
 </html>

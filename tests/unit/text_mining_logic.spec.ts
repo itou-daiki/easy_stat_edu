@@ -10,12 +10,45 @@ import {
     computeCategorySpecificity,
     buildGroupComparisonRows,
     buildCooccurrenceEdges,
+    buildCategoryNetwork,
     splitTextIntoSentences,
     suggestForceTerms
 } from '../../js/analyses/text_mining/helpers.js';
 import { detectCommunities } from '../../js/analyses/text_mining/visualization.js';
 
 test.describe('Text mining logic', () => {
+    test('retains boundary ties, treats repeated tokens as one, and never caps threshold results', () => {
+        const units = [['A', 'A', 'B', 'C'], ['A', 'B'], ['D', 'E'], ['D']];
+        const top = buildCooccurrenceEdges(units, ['A','B','C','D','E'], {maxEdges: 2});
+        expect(top.map(edge => edge.weight)).toEqual([1, 0.5, 0.5, 0.5]);
+        expect(top[0].fromCount).toBe(2);
+        const filtered = buildCooccurrenceEdges(units, ['A','B','C','D','E'], {
+            filterMode: 'threshold', threshold: 0.5, maxEdges: 1
+        });
+        expect(filtered).toEqual(top);
+    });
+
+    test('word to group links use presence within the same unit and distinct node ids', () => {
+        const graph = buildCategoryNetwork([
+            {category: 'A', tokens: ['A', 'A', 'B']}, {category: 'A', tokens: []},
+            {category: 'B', tokens: ['A']}, {category: null, tokens: ['B']}
+        ], ['A', 'B'], { standardize: false });
+        expect(graph.edges).toHaveLength(3);
+        const link = graph.edges.find(edge => edge.from === 'A' && graph.categories.get(edge.to) === 'A');
+        expect(link.from).not.toBe(link.to);
+        expect(link.weight).toBeCloseTo(1 / 3);
+        expect(link.intersection).toBe(1);
+    });
+
+    test('matches the weighted fast-greedy partition of the igraph reference graph', () => {
+        const nodes = ['A','B','C','D','E','F'];
+        const edges = ['AB','AC','BC','CD','DE','EF','DF'].map(([from, to], i) => ({
+            from, to, weight: [.80,.67,.62,.19,.54,.82,.59][i]
+        }));
+        const groups = detectCommunities(nodes, edges);
+        expect(nodes.map(n => groups[n] === groups.A)).toEqual([true,true,true,false,false,false]);
+        expect(new Set(Object.values(groups)).size).toBe(2);
+    });
     test('keeps the static app free from a remote morphology dictionary dependency', async ({ request }) => {
         const indexResponse = await request.get('/');
         const helperResponse = await request.get('/js/analyses/text_mining/helpers.js');

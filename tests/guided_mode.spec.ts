@@ -301,9 +301,13 @@ test.describe('Beginner mode (guided analysis)', () => {
         await expect(askBtn).toContainText('このデータから何がわかりそうかChatGPTに聞く');
         await askBtn.click();
 
+        const defaultUrl = await page.evaluate(() => (window as any).__openedUrls[0]);
+        expect(new URL(defaultUrl).searchParams.get('q')).toContain('"dataPreview":[]');
+        await page.locator('#guided-include-rows').check();
+        await askBtn.click();
         const urls: string[] = await page.evaluate(() => (window as any).__openedUrls);
-        expect(urls).toHaveLength(1);
-        const url = new URL(urls[0]);
+        expect(urls).toHaveLength(2);
+        const url = new URL(urls[1]);
         expect(url.origin).toBe('https://chatgpt.com');
         const prompt = url.searchParams.get('q') || '';
         expect(prompt).toContain('探究の問い');

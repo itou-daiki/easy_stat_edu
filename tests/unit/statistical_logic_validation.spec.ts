@@ -338,14 +338,16 @@ test.describe('Statistical Logic Validation', () => {
                     replacementCheckboxes: replacementTarget.querySelectorAll('input[type="checkbox"]').length,
                     axisControls: document.querySelectorAll('#show-axis-labels').length,
                     titleControls: document.querySelectorAll('#show-graph-title').length,
+                    dataLabelControls: document.querySelectorAll('#show-data-labels').length,
                     axisChecked: (replacementTarget.querySelector('#show-axis-labels') as HTMLInputElement).checked
                 };
             });
 
             expect(counts.originalCheckboxes).toBe(0);
-            expect(counts.replacementCheckboxes).toBe(2);
+            expect(counts.replacementCheckboxes).toBe(3);
             expect(counts.axisControls).toBe(1);
             expect(counts.titleControls).toBe(1);
+            expect(counts.dataLabelControls).toBe(1);
             expect(counts.axisChecked).toBe(false);
         });
     });

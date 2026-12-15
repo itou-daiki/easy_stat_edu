@@ -308,7 +308,7 @@ function isAdjacent(previous, next) {
 
 function joinTokens(tokens) {
     const surface = tokens.map(token => token.surface_form).join('');
-    return { surface_form: surface, basic_form: surface, pos: '', pos_detail_1: '', start: tokens[0].start };
+    return { surface_form: surface, basic_form: surface, pos: '名詞', pos_detail_1: '', start: tokens[0].start };
 }
 
 /** tokens[index] から隣り合う語をつなぎ、compoundTerms に載っている最も長い語を探す */
@@ -460,13 +460,18 @@ export function analyzeDocument(text, tokenizerInstance, options = {}) {
             const posDetail = String(rawToken.pos_detail_1 || '');
 
             if (EXCLUDED_MORPH_POS.has(rawPos)) return;
+            if (tokenizerInstance.engine === 'mecab') {
+                if (rawPos === '接頭詞' || posDetail === '接尾' || posDetail === '非自立'
+                    || posDetail === '代名詞' || posDetail === '数') return;
+                if (/^[ぁ-んー]+$/u.test(term) && ['名詞', '動詞', '副詞', '形容詞'].includes(rawPos)) return;
+            }
             if (customStopWords.has(term) || customStopWords.has(surfaceNormalized)) return;
             if (!isContentToken(term)) return;
 
             analyzed.push({
                 term,
                 surface,
-                pos: tokenizerInstance.engine === 'kuromoji'
+                pos: tokenizerInstance.engine === 'kuromoji' || tokenizerInstance.engine === 'mecab'
                     ? mapPartOfSpeech(rawPos, term, posDetail)
                     : inferPartOfSpeech(term),
                 rawPos,
@@ -488,6 +493,28 @@ export function analyzeDocument(text, tokenizerInstance, options = {}) {
  */
 export function tokenizeDocument(text, tokenizer, options = {}) {
     return analyzeDocument(text, tokenizer, options).map(token => token.term);
+}
+
+export function buildAnalyzedItem(item, tokenizer, extractionOptions) {
+    const rawSentences = splitTextIntoSentences(item.text);
+    const sentenceTexts = rawSentences.length > 0 ? rawSentences : [item.text];
+    const sentences = sentenceTexts.map(original => {
+        const tokens = analyzeDocument(original, tokenizer, extractionOptions)
+            .filter(token => !extractionOptions.pos || extractionOptions.pos.has(token.pos));
+        return {
+            original,
+            tokens,
+            terms: tokens.map(token => token.term),
+            sourceId: item.id
+        };
+    });
+
+    return {
+        ...item,
+        sentences,
+        tokens: sentences.flatMap(sentence => sentence.tokens),
+        terms: sentences.flatMap(sentence => sentence.terms)
+    };
 }
 
 /**
@@ -542,38 +569,27 @@ export function computeTermMetrics(documents, options = {}) {
         };
     }
 
-    const termFreq = {};
-    const docFreq = {};
+    const termFreq = Object.create(null);
+    const docFreq = Object.create(null);
+    const tfIdfByTerm = Object.create(null);
     docs.forEach(tokens => {
-        const counts = {};
-        (Array.isArray(tokens) ? tokens : []).forEach(t => {
-            counts[t] = (counts[t] || 0) + 1;
-            termFreq[t] = (termFreq[t] || 0) + 1;
-        });
-
-        Object.entries(counts).forEach(([t, count]) => {
-            docFreq[t] = (docFreq[t] || 0) + 1;
-        });
+        if (!Array.isArray(tokens)) return;
+        const seen = new Set();
+        for (const term of tokens) {
+            termFreq[term] = (termFreq[term] || 0) + 1;
+            tfIdfByTerm[term] = (tfIdfByTerm[term] || 0) + 1 / tokens.length;
+            seen.add(term);
+        }
+        for (const term of seen) docFreq[term] = (docFreq[term] || 0) + 1;
     });
 
-    const termIdf = {};
-    const termDocumentRate = {};
-    Object.keys(termFreq).forEach(t => {
-        termIdf[t] = options.idfLookup?.[t] ?? Math.log((1 + N) / (1 + (docFreq[t] || 0)));
-        termDocumentRate[t] = (docFreq[t] || 0) / N;
-    });
-
-    const tfIdfByTerm = {};
-    docs.forEach(tokens => {
-        const counts = {};
-        (Array.isArray(tokens) ? tokens : []).forEach(term => {
-            counts[term] = (counts[term] || 0) + 1;
-        });
-        Object.entries(counts).forEach(([term, count]) => {
-            const tf = count / Math.max(tokens.length, 1);
-            tfIdfByTerm[term] = (tfIdfByTerm[term] || 0) + tf * termIdf[term];
-        });
-    });
+    const termIdf = Object.create(null);
+    const termDocumentRate = Object.create(null);
+    for (const t of Object.keys(termFreq)) {
+        termIdf[t] = options.idfLookup?.[t] ?? Math.log((1 + N) / (1 + docFreq[t]));
+        termDocumentRate[t] = docFreq[t] / N;
+        tfIdfByTerm[t] *= termIdf[t];
+    }
 
     const termTfIdf = Object.entries(tfIdfByTerm)
         .sort((a, b) => b[1] - a[1] || (termFreq[b[0]] || 0) - (termFreq[a[0]] || 0) || a[0].localeCompare(b[0], 'ja'));
@@ -627,9 +643,9 @@ export function computeCategorySpecificity(records, options = {}) {
     if (totalDocuments === 0) return {};
 
     const categories = [...new Set(validRecords.map(record => String(record.category)))];
-    const globalDf = {};
+    const globalDf = Object.create(null);
     const categorySizes = Object.fromEntries(categories.map(category => [category, 0]));
-    const categoryDf = Object.fromEntries(categories.map(category => [category, {}]));
+    const categoryDf = Object.fromEntries(categories.map(category => [category, Object.create(null)]));
     validRecords.forEach(record => {
         const category = String(record.category);
         const terms = new Set(record.tokens);
@@ -640,7 +656,7 @@ export function computeCategorySpecificity(records, options = {}) {
         });
     });
 
-    const result = {};
+    const result = Object.create(null);
     categories.forEach(category => {
         const categoryDocuments = categorySizes[category];
         const outsideDocuments = totalDocuments - categoryDocuments;
@@ -674,6 +690,7 @@ export function computeCategorySpecificity(records, options = {}) {
                 p,
                 q: 1,
                 logOdds,
+                jaccard: inCategory / (categoryDocuments + outsideCategory),
                 inCategory,
                 outsideCategory,
                 categoryDocuments,
@@ -720,7 +737,7 @@ export function buildGroupComparisonRows(categorySpecificity, categories, option
     });
 
     return [...terms].map(term => {
-        const groups = {};
+        const groups = Object.create(null);
         categoryNames.forEach(category => {
             const source = maps[category].get(term);
             const configuredSize = Number(groupSizes[category]);
@@ -770,10 +787,7 @@ export function buildGroupComparisonRows(categorySpecificity, categories, option
  * @returns {Array<{from: string, to: string, weight: number, intersection: number, fromCount: number, toCount: number}>}
  */
 export function buildCooccurrenceEdges(sentences, topWords, options = {}) {
-    const threshold = options.threshold ?? 0;
-    const maxEdges = options.maxEdges ?? 80;
     const minCooccurrence = Math.max(1, options.minCooccurrence ?? 1);
-    const filterMode = options.filterMode || 'top';
     const words = [...new Set(Array.isArray(topWords) ? topWords : [])];
     const edges = [];
     const wordIndexes = new Map(words.map((word, index) => [word, index]));
@@ -806,7 +820,6 @@ export function buildCooccurrenceEdges(sentences, topWords, options = {}) {
         const toCount = presenceCounts[to];
         const union = fromCount + toCount - intersection;
         const weight = union > 0 ? intersection / union : 0;
-        if (filterMode === 'threshold' && weight < threshold) return;
         edges.push({
             from,
             to,
@@ -817,9 +830,77 @@ export function buildCooccurrenceEdges(sentences, topWords, options = {}) {
         });
     });
 
-    return edges
-        .sort((a, b) => b.weight - a.weight || b.intersection - a.intersection || a.from.localeCompare(b.from, 'ja'))
-        .slice(0, maxEdges);
+    return selectNetworkEdges(edges, options);
+}
+
+// R の quantile(type = 7) と同じ境界で、境界上の同点をすべて残す。
+function selectNetworkEdges(edges, options) {
+    edges.sort((a, b) => b.weight - a.weight || b.intersection - a.intersection
+        || a.from.localeCompare(b.from, 'ja') || a.to.localeCompare(b.to, 'ja'));
+    if (options.filterMode === 'threshold') {
+        return edges.filter(edge => edge.weight >= (options.threshold ?? 0));
+    }
+    const n = edges.length;
+    const limit = Math.max(1, Math.floor(options.maxEdges ?? 60));
+    if (limit >= n) return edges;
+    const rank = (n - 1) * limit / n;
+    const upper = Math.floor(rank);
+    const cutoff = edges[upper].weight + (rank - upper) * (edges[upper + 1].weight - edges[upper].weight);
+    return edges.filter(edge => edge.weight >= cutoff);
+}
+
+// 語と外部変数の二部グラフ。欠損カテゴリは語側・カテゴリ側の両方から除く。
+export function buildCategoryNetwork(records, words, options = {}) {
+    const terms = new Set(words);
+    const groups = new Map();
+    const df = new Map();
+    const categories = new Map();
+    for (const {category, tokens} of records) {
+        if (category == null || !String(category).trim()) continue;
+        const name = String(category);
+        if (!groups.has(name)) groups.set(name, { size: 0, hits: new Map() });
+        const group = groups.get(name);
+        group.size++;
+        for (const word of new Set(tokens)) {
+            if (!terms.has(word)) continue;
+            df.set(word, (df.get(word) || 0) + 1);
+            group.hits.set(word, (group.hits.get(word) || 0) + 1);
+        }
+    }
+    const edges = [];
+    let min = Infinity, max = 0, low = Infinity, high = -Infinity;
+    for (const [name, {size, hits}] of groups) {
+        let to = 'category-' + categories.size;
+        while (terms.has(to) || categories.has(to)) to += '_';
+        categories.set(to, name);
+        const start = edges.length;
+        let sum = 0;
+        for (const [from, intersection] of hits) {
+            const fromCount = df.get(from);
+            const jaccard = intersection / (fromCount + size - intersection);
+            edges.push({from, to, intersection, fromCount, toCount: size, jaccard, weight: jaccard});
+            min = Math.min(min, jaccard);
+            max = Math.max(max, jaccard);
+            sum += jaccard;
+        }
+        // KH Coder の係数標準化は、0 の組も含む群別平均を引き、全体で再尺度化する。
+        const mean = sum / Math.max(1, terms.size);
+        if (hits.size < terms.size) low = Math.min(low, -mean);
+        for (let i = start; i < edges.length; i++) {
+            const centered = edges[i].jaccard - mean;
+            edges[i].centered = centered;
+            low = Math.min(low, centered);
+            high = Math.max(high, centered);
+        }
+    }
+    const standardized = options.standardize !== false && high > low && max > min;
+    if (standardized) {
+        for (const edge of edges) {
+            edge.weight = min + (edge.centered - low) * (max - min) / (high - low);
+        }
+    }
+    const eligible = edges.filter(e => e.intersection >= (options.minCooccurrence ?? 1));
+    return { categories, standardized, edges: selectNetworkEdges(eligible, options) };
 }
 
 // ======================================================================

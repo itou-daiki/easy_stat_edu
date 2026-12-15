@@ -1,5 +1,6 @@
 import {
     renderDataOverview,
+    escapeHtml,
     createVariableSelector,
     createAnalysisButton,
     bilingualHtml
@@ -9,18 +10,17 @@ import {
     downloadCanvasAsImage,
     getTokenizer,
     getTokenizerInfo,
-    analyzeDocument,
-    splitTextIntoSentences,
+    buildAnalyzedItem,
     computeTermMetrics,
     computeCategorySpecificity,
     buildGroupComparisonRows,
     suggestForceTerms
-} from './text_mining/helpers.js?v=tm-compound-20261008a';
+} from './text_mining/helpers.js';
 import {
     displayWordCloud,
     plotCooccurrenceNetwork,
     POS_STYLES
-} from './text_mining/visualization.js?v=tm-fast-20260729b';
+} from './text_mining/visualization.js';
 import { loadScriptOnce, loadStylesheetOnce } from '../resource_loader.js';
 import { getLocale } from '../i18n.js';
 
@@ -62,12 +62,6 @@ const POS_ORDER = [
     'other'
 ];
 
-function escapeHtml(value) {
-    const div = document.createElement('div');
-    div.textContent = String(value ?? '');
-    return div.innerHTML;
-}
-
 function sanitizeId(value) {
     return String(value)
         .normalize('NFKC')
@@ -99,9 +93,12 @@ function clampNumber(value, fallback, min, max) {
 function readAnalysisSettings() {
     return {
         minFrequency: clampInteger(document.getElementById('tm-min-frequency')?.value, 2, 1, 1000),
+        pos: new Set([...document.querySelectorAll('#tm-pos-filter input:checked')].map(input => input.value)),
         networkTermLimit: clampInteger(document.getElementById('tm-network-term-limit')?.value, 35, 10, 80),
-        networkEdgeLimit: clampInteger(document.getElementById('tm-network-edge-limit')?.value, 50, 10, 200),
-        minCooccurrence: clampInteger(document.getElementById('tm-min-cooccurrence')?.value, 2, 1, 100),
+        networkEdgeLimit: clampInteger(document.getElementById('tm-network-edge-limit')?.value, 60, 1, 200),
+        minCooccurrence: clampInteger(document.getElementById('tm-min-cooccurrence')?.value, 1, 1, 100),
+        minDf: clampInteger(document.getElementById('tm-min-df')?.value, 1, 1, 100000),
+        standardize: document.getElementById('tm-standardize').checked,
         networkFilterMode: document.getElementById('tm-network-filter-mode')?.value === 'threshold'
             ? 'threshold'
             : 'top',
@@ -115,25 +112,36 @@ function readAnalysisSettings() {
     };
 }
 
-function buildAnalyzedItem(item, tokenizer, extractionOptions) {
-    const rawSentences = splitTextIntoSentences(item.text);
-    const sentenceTexts = rawSentences.length > 0 ? rawSentences : [item.text];
-    const sentences = sentenceTexts.map(original => {
-        const tokens = analyzeDocument(original, tokenizer, extractionOptions);
-        return {
-            original,
-            tokens,
-            terms: tokens.map(token => token.term),
-            sourceId: item.id
+function analyzeWithMeCab(rows, options, updateStatus, results) {
+    const english = getLocale() === 'en';
+    updateStatus(english ? 'Loading MeCab dictionary…' : 'MeCab辞書を読み込み中…');
+    return new Promise((resolve, reject) => {
+        const worker = new Worker(new URL('./text_mining/mecab_worker.js?v=20261215', import.meta.url), { type: 'module' });
+        let timer;
+        const finish = items => {
+            worker.terminate();
+            window.clearTimeout(timer);
+            delete results.__stopMining;
+            if (items) resolve(items);
+            else reject(new Error(english
+                ? 'MeCab could not finish. Retry or choose fast segmentation.'
+                : 'MeCabで解析できませんでした。再試行するか「高速分かち書き」を選んでください。'));
         };
+        results.__stopMining = () => finish([]);
+        const armTimeout = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => finish(), 45000);
+        };
+        armTimeout();
+        worker.onerror = () => finish();
+        worker.onmessage = ({data}) => {
+            if (data.progress) {
+                armTimeout();
+                updateStatus(`MeCab  ${data.progress} / ${rows.length}`);
+            } else finish(data.items);
+        };
+        worker.postMessage({rows, options});
     });
-
-    return {
-        ...item,
-        sentences,
-        tokens: sentences.flatMap(sentence => sentence.tokens),
-        terms: sentences.flatMap(sentence => sentence.terms)
-    };
 }
 
 function yieldToBrowser() {
@@ -167,7 +175,7 @@ async function analyzeItemsInChunks(rawItems, tokenizer, extractionOptions, upda
 }
 
 function buildPartOfSpeechLookup(items) {
-    const counts = {};
+    const counts = Object.create(null);
     items.forEach(item => {
         item.tokens.forEach(token => {
             if (!counts[token.term]) counts[token.term] = {};
@@ -348,6 +356,7 @@ function renderTermTable(metrics, posByWord, minFrequency, prefix) {
 function renderCategoryFeatureTable(rows, category, minFrequency, termFreq) {
     const visibleRows = (rows || [])
         .filter(row => row.z > 0 && (termFreq[row.term] || 0) >= minFrequency)
+        .sort((a, b) => b.jaccard - a.jaccard || b.z - a.z)
         .slice(0, 40);
     const significantCount = visibleRows.filter(row => row.q < 0.05).length;
 
@@ -356,7 +365,7 @@ function renderCategoryFeatureTable(rows, category, minFrequency, termFreq) {
             <div class="tm-panel-heading">
                 <div>
                     <h6>「${escapeHtml(category)}」の特徴語</h6>
-                    <p>文書への出現有無を他カテゴリと比較した調整済み標準化残差です。zが大きいほど、このカテゴリに特徴的です。</p>
+                    <p>他群より文書率の高い語をJaccard係数順に表示します。zは他群との差の目安です。</p>
                 </div>
                 <span class="tm-count-badge">FDR 5%: ${significantCount}語</span>
             </div>
@@ -367,6 +376,7 @@ function renderCategoryFeatureTable(rows, category, minFrequency, termFreq) {
                             <th>語</th>
                             <th>カテゴリ内</th>
                             <th>その他</th>
+                            <th>Jaccard</th>
                             <th>z</th>
                             <th>q</th>
                         </tr>
@@ -377,11 +387,12 @@ function renderCategoryFeatureTable(rows, category, minFrequency, termFreq) {
                                 <td><button type="button" class="tm-term-link" data-term="${escapeHtml(row.term)}">${escapeHtml(row.term)}</button></td>
                                 <td>${(row.categoryRate * 100).toFixed(1)}%</td>
                                 <td>${(row.outsideRate * 100).toFixed(1)}%</td>
+                                <td>${row.jaccard.toFixed(3)}</td>
                                 <td>${row.z.toFixed(2)}</td>
                                 <td>${formatPValue(row.q)}</td>
                             </tr>
                         `).join('') : `
-                            <tr><td colspan="5">比較可能な特徴語がありません。</td></tr>
+                            <tr><td colspan="6">比較可能な特徴語がありません。</td></tr>
                         `}
                     </tbody>
                 </table>
@@ -609,7 +620,7 @@ function renderWordCloudPanel(id, title, subtitle) {
     `;
 }
 
-function renderNetworkPanel(id, settings) {
+function renderNetworkPanel(id, settings, twoMode = false) {
     const unitLabel = settings.cooccurrenceUnit === 'document' ? '文書' : '文';
     const unitLabelEn = settings.cooccurrenceUnit === 'document' ? 'document' : 'sentence';
     const filterTextJa = settings.networkFilterMode === 'threshold'
@@ -622,8 +633,11 @@ function renderNetworkPanel(id, settings) {
         <section class="tm-result-panel tm-network-panel">
             <div class="tm-panel-heading tm-visual-heading">
                 <div>
-                    <h6>共起ネットワーク</h6>
-                    ${bilingualHtml(
+                    <h6>${twoMode ? '共起ネットワーク（語とカテゴリ）' : '共起ネットワーク'}</h6>
+                    ${twoMode ? bilingualHtml(
+                        '<p>四角と円を結ぶ線で、どの群にどの語が現れるかを比べます。線のない語や群は表示されません。</p>',
+                        '<p>Lines connect groups (squares) with terms (circles). Unlinked groups and terms are hidden.</p>'
+                    ) : bilingualHtml(
                         `<p>${unitLabel}単位で${filterTextJa}を表示します。ノードを押すとKWICを表示します。</p>`,
                         `<p>Shows ${filterTextEn} using ${unitLabelEn} units. Select a node to open KWIC.</p>`
                     )}
@@ -644,9 +658,33 @@ function bindTermLinks(container, items) {
     });
 }
 
+function drawNetwork(id, items, settings, termFreq, twoMode = false) {
+    const units = items.flatMap(item => {
+        const tokens = settings.cooccurrenceUnit === 'document'
+            ? [item.terms] : item.sentences.map(sentence => sentence.terms);
+        return twoMode ? tokens.map(tokens => ({category: item.category, tokens})) : tokens;
+    });
+    const df = new Map();
+    for (const unit of units) {
+        for (const word of new Set(twoMode ? unit.tokens : unit)) df.set(word, (df.get(word) || 0) + 1);
+    }
+    const terms = Object.keys(termFreq)
+        .filter(word => termFreq[word] >= settings.minFrequency && df.get(word) >= settings.minDf)
+        .sort((a, b) => termFreq[b] - termFreq[a] || df.get(b) - df.get(a) || a.localeCompare(b, 'ja'))
+        .slice(0, settings.networkTermLimit);
+    plotCooccurrenceNetwork(id, units, terms, termFreq, word => openKwicPanel(word, items), {
+        twoMode,
+        standardize: settings.standardize,
+        maxEdges: settings.networkEdgeLimit,
+        minCooccurrence: settings.minCooccurrence,
+        filterMode: settings.networkFilterMode,
+        threshold: settings.minJaccard,
+        unitLabel: settings.cooccurrenceUnit === 'document' ? '文書' : '文'
+    });
+}
+
 async function analyzeAndRender(items, container, prefix, context) {
-    const documents = items.map(item => item.terms);
-    const metrics = computeTermMetrics(documents, {
+    const metrics = prefix === 'overall' ? context.globalMetrics : computeTermMetrics(items.map(item => item.terms), {
         idfLookup: context.globalMetrics?.termIdf
     });
     const minFrequency = context.settings.minFrequency;
@@ -699,6 +737,7 @@ async function analyzeAndRender(items, container, prefix, context) {
     const showKwic = word => openKwicPanel(word, items);
     context.updateStatus?.('頻度ワードクラウドを描画中...');
     await yieldToBrowser();
+    if (!container.isConnected) return;
     await displayWordCloud(frequencyCloudId, frequencyWords, showKwic, {
         posByWord: context.posByWord,
         metricLabel: '出現回数が多い語ほど大きく表示'
@@ -706,6 +745,7 @@ async function analyzeAndRender(items, container, prefix, context) {
 
     context.updateStatus?.('重要語ワードクラウドを描画中...');
     await yieldToBrowser();
+    if (!container.isConnected) return;
     await displayWordCloud(
         secondCloudId,
         secondCloudIsFeature ? positiveFeatureWords : tfidfWords,
@@ -727,29 +767,9 @@ async function analyzeAndRender(items, container, prefix, context) {
         });
     });
 
-    const cooccurrenceUnits = context.settings.cooccurrenceUnit === 'document'
-        ? documents
-        : items.flatMap(item => item.sentences.map(sentence => sentence.terms));
-    const networkTerms = frequencyWords
-        .slice(0, context.settings.networkTermLimit)
-        .map(([word]) => word);
     context.updateStatus?.('共起ネットワークを描画中...');
     await yieldToBrowser();
-    plotCooccurrenceNetwork(
-        networkId,
-        cooccurrenceUnits,
-        networkTerms,
-        metrics.termFreq,
-        showKwic,
-        {
-            maxEdges: context.settings.networkEdgeLimit,
-            minCooccurrence: context.settings.minCooccurrence,
-            filterMode: context.settings.networkFilterMode,
-            threshold: context.settings.minJaccard,
-            unitLabel: context.settings.cooccurrenceUnit === 'document' ? '文書' : '文'
-        }
-    );
-
+    if (container.isConnected) drawNetwork(networkId, items, context.settings, metrics.termFreq);
     await yieldToBrowser();
 }
 
@@ -890,18 +910,29 @@ async function runTextMining(currentData) {
         return;
     }
 
+    const button = document.getElementById('run-text-btn');
+    const originalButtonHtml = button.innerHTML;
+    if (button.disabled) return;
+    button.disabled = true;
     if (document.getElementById('tm-auto-suggest')?.checked) {
         await addSuggestedForceTerms(currentData, { auto: true });
     }
+    if (!button.isConnected) return;
     const settings = readAnalysisSettings();
-    const button = document.getElementById('run-text-btn');
-    const originalButtonHtml = button.innerHTML;
+    if (!settings.pos.size) {
+        button.disabled = false;
+        alert(getLocale() === 'en' ? 'Select at least one part of speech.' : '集計する品詞を1つ以上選んでください。');
+        document.querySelector('#tm-pos-filter input')?.focus();
+        return;
+    }
     const updateStatus = message => {
         button.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(message)}`;
     };
-    button.disabled = true;
-
+    const useMeCab = document.getElementById('tm-engine').value === 'mecab';
+    const cancel = document.getElementById('tm-cancel');
+    cancel.hidden = !useMeCab;
     const resultsArea = document.getElementById('analysis-results');
+    resultsArea.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
     resultsArea.style.display = 'block';
     resultsArea.innerHTML = `
         <div class="tab-container" role="tablist" aria-label="テキストマイニング結果">
@@ -925,6 +956,7 @@ async function runTextMining(currentData) {
             <div id="kwic-content"></div>
         </aside>
     `;
+    const overallContainer = resultsArea.querySelector('#overall-results');
     document.getElementById('kwic-close')?.addEventListener('click', closeKwicPanel);
     document.getElementById('kwic-overlay')?.addEventListener('click', closeKwicPanel);
 
@@ -937,10 +969,11 @@ async function runTextMining(currentData) {
 
     try {
         await ensureTextMiningLibraries(updateStatus);
-        updateStatus('日本語テキスト解析を準備中...');
-        if (!getTokenizer()) await initTokenizer(updateStatus);
-        const tokenizer = getTokenizer();
-        const tokenizerInfo = getTokenizerInfo();
+        if (!overallContainer.isConnected) return;
+        if (!useMeCab && !getTokenizer()) await initTokenizer(updateStatus);
+        const tokenizerInfo = useMeCab
+            ? {label: 'MeCab / IPADIC', hasMorphology: true}
+            : getTokenizerInfo();
 
         const rawItems = useDirectInput
             ? directDocuments.map((text, index) => ({
@@ -959,30 +992,21 @@ async function runTextMining(currentData) {
         const extractionOptions = {
             forceTerms: settings.forceTerms,
             stopWords: settings.stopWords,
-            mergeCompounds: settings.mergeCompounds
+            mergeCompounds: settings.mergeCompounds,
+            pos: settings.pos
         };
-        const items = await analyzeItemsInChunks(
-            rawItems,
-            tokenizer,
-            extractionOptions,
-            updateStatus
-        );
+        const items = useMeCab
+            ? await analyzeWithMeCab(rawItems, extractionOptions, updateStatus, resultsArea)
+            : await analyzeItemsInChunks(rawItems, getTokenizer(), extractionOptions, updateStatus);
+        cancel.hidden = true;
+        if (!items.length || !overallContainer.isConnected) return;
         const posByWord = buildPartOfSpeechLookup(items);
         const globalMetrics = computeTermMetrics(items.map(item => item.terms));
         document.dispatchEvent(new CustomEvent('easystat:protect-user-terms', {
             detail: { terms: Object.keys(globalMetrics.termFreq) }
         }));
-        const categorySpecificity = categoryVar
-            ? computeCategorySpecificity(
-                items
-                    .filter(item => item.category != null && String(item.category).trim() !== '')
-                    .map(item => ({ category: String(item.category), tokens: item.terms })),
-                { minDocumentFrequency: Math.max(2, settings.minFrequency) }
-            )
-            : {};
 
         updateStatus('全体分析を描画中...');
-        const overallContainer = document.getElementById('overall-results');
         overallContainer.innerHTML = `
             <div class="tm-section-title">
                 <h4>全体分析</h4>
@@ -997,6 +1021,7 @@ async function runTextMining(currentData) {
             updateStatus
         });
 
+        if (!overallContainer.isConnected) return;
         if (categoryVar) {
             const categories = [...new Set(items
                 .map(item => item.category)
@@ -1010,16 +1035,22 @@ async function runTextMining(currentData) {
             renderCategorySections = () => {
                 if (categoryRenderPromise) return categoryRenderPromise;
                 categoryRenderPromise = (async () => {
+                    const grouped = items.filter(item => item.category != null && String(item.category).trim() !== '');
+                    const groupedFrequency = computeTermMetrics(grouped.map(item => item.terms)).termFreq;
+                    const categorySpecificity = computeCategorySpecificity(
+                        grouped.map(item => ({ category: String(item.category), tokens: item.terms })),
+                        { minDocumentFrequency: 1 }
+                    );
                     const categoryNames = categories.map(category => String(category));
                     const groupSizes = Object.fromEntries(categoryNames.map(category => [
                         category,
-                        items.filter(item => String(item.category) === category).length
+                        grouped.filter(item => String(item.category) === category).length
                     ]));
                     const comparisonRows = buildGroupComparisonRows(
                         categorySpecificity,
                         categoryNames,
                         {
-                            termFrequency: globalMetrics.termFreq,
+                            termFrequency: groupedFrequency,
                             groupSizes,
                             minFrequency: settings.minFrequency,
                             limit: 30
@@ -1031,16 +1062,19 @@ async function runTextMining(currentData) {
                             最初に全群を横断比較し、その下に群ごとの抽出語・特徴語・ワードクラウド・共起ネットワークを連続表示します。
                         </div>
                         ${renderGroupComparison(comparisonRows, categories, groupSizes, posByWord)}
+                        ${categories.length > 1 ? renderNetworkPanel('group-network', settings, true) : ''}
                         <div class="tm-category-stack"></div>
                     `;
                     bindGroupComparison(
                         categoryResults.querySelector('.tm-group-comparison-panel'),
-                        items
+                        grouped
                     );
+                    if (categories.length > 1) drawNetwork('group-network', grouped, settings, groupedFrequency, true);
                     const stack = categoryResults.querySelector('.tm-category-stack');
 
                     for (const [index, category] of categories.entries()) {
-                        const categoryItems = items.filter(item => item.category === category);
+                        if (!stack.isConnected) return;
+                        const categoryItems = grouped.filter(item => item.category === category);
                         const section = document.createElement('section');
                         section.className = 'tm-category-section';
                         section.id = `cat-results-${index}-${sanitizeId(category)}`;
@@ -1077,14 +1111,23 @@ async function runTextMining(currentData) {
         }
     } catch (error) {
         console.error(error);
-        alert(`解析中にエラーが発生しました: ${error.message}`);
+        if (!button.isConnected) return;
+        const message = document.createElement('p');
+        message.setAttribute('role', 'alert');
+        message.className = 'error-message';
+        message.textContent = error.message;
+        resultsArea.replaceChildren(message);
     } finally {
+        cancel.hidden = true;
         button.innerHTML = originalButtonHtml;
         button.disabled = false;
     }
 }
 
 export function render(container, currentData, characteristics) {
+    autoSuggestState.source = null;
+    autoSuggestState.added.clear();
+    autoSuggestState.removed.clear();
     const data = Array.isArray(currentData) ? currentData : [];
     const safeCharacteristics = characteristics || {
         numericColumns: [],
@@ -1120,7 +1163,10 @@ export function render(container, currentData, characteristics) {
                     <div class="note">
                         <strong><i class="fas fa-lightbulb"></i> KH Coder型の探索手順</strong>
                         <p>頻度や特徴度で注目語を見つけ、KWICで原文を確認し、共起ネットワークで語同士の文脈を探索します。</p>
-                        <p>外部の大容量辞書は読み込まず、ブラウザ内蔵の日本語分割機能を使用します。品詞は語形からの推定です。</p>
+                        <p>${bilingualHtml(
+                            '高速解析では語の形から品詞を推定します。MeCabでは辞書を使い、活用した語を基本形にまとめて品詞を調べます。',
+                            'Fast analysis estimates parts of speech from word forms. MeCab uses a dictionary to group inflections by base form and identify parts of speech.'
+                        )}</p>
                     </div>
                     <h4>集計単位と指標</h4>
                     <ul>
@@ -1165,8 +1211,19 @@ export function render(container, currentData, characteristics) {
                     <div id="tm-direct-text-status" class="tm-input-status" role="status" aria-live="polite">0文書・0文字</div>
                 </div>
 
+                <label class="tm-engine-select">
+                    <span>日本語の解析方法</span>
+                    <select id="tm-engine">
+                        <option value="fast">高速分かち書き</option>
+                        <option value="mecab">MeCabで基本形と品詞を調べる（初回約14 MB）</option>
+                    </select>
+                </label>
                 <details class="tm-advanced-settings">
                     <summary><i class="fas fa-sliders-h"></i> 抽出・共起の詳細設定</summary>
+                    <fieldset id="tm-pos-filter">
+                        <legend>集計する品詞</legend>
+                        ${POS_ORDER.map(pos => `<label><input type="checkbox" value="${pos}" checked> ${POS_STYLES[pos].label}</label>`).join('')}
+                    </fieldset>
                     <div class="tm-settings-grid">
                         <label>
                             <span>最小出現数</span>
@@ -1180,12 +1237,16 @@ export function render(container, currentData, characteristics) {
                             </select>
                         </label>
                         <label>
+                            <span>共起の最小DF（文・文書数）</span>
+                            <input type="number" id="tm-min-df" value="1" min="1" max="100000">
+                        </label>
+                        <label>
                             <span>ネットワークの語数</span>
                             <input type="number" id="tm-network-term-limit" value="35" min="10" max="80">
                         </label>
                         <label>
-                            <span>表示する線の上限</span>
-                            <input type="number" id="tm-network-edge-limit" value="50" min="10" max="200">
+                            <span>上位の線の数（同点を含む）</span>
+                            <input type="number" id="tm-network-edge-limit" value="60" min="1" max="200">
                         </label>
                         <label>
                             <span>線の絞り込み</span>
@@ -1200,7 +1261,11 @@ export function render(container, currentData, characteristics) {
                         </label>
                         <label>
                             <span>最小共起回数</span>
-                            <input type="number" id="tm-min-cooccurrence" value="2" min="1" max="100">
+                            <input type="number" id="tm-min-cooccurrence" value="1" min="1" max="100">
+                        </label>
+                        <label class="tm-wide-setting tm-check-setting" id="tm-standardize-setting" hidden>
+                            <input type="checkbox" id="tm-standardize" checked>
+                            <span>語とカテゴリの図で、群ごとの係数の平均をそろえる</span>
                         </label>
                         <label class="tm-wide-setting">
                             <span>除外語（改行・読点区切り）</span>
@@ -1229,6 +1294,7 @@ export function render(container, currentData, characteristics) {
                 </details>
 
                 <div id="run-text-btn-container"></div>
+                <button type="button" id="tm-cancel" class="btn-demo" hidden>読み込みを中止</button>
             </section>
 
             <div id="tm-data-overview" class="info-sections" style="margin-bottom:2rem;"></div>
@@ -1264,6 +1330,11 @@ export function render(container, currentData, characteristics) {
     const directInput = document.getElementById('tm-direct-text');
     const directStatus = document.getElementById('tm-direct-text-status');
     const inputModeButtons = [...document.querySelectorAll('[data-tm-input-mode]')];
+    document.getElementById('tm-cancel').onclick = () => {
+        results.__stopMining?.();
+        results.replaceChildren();
+        results.style.display = 'none';
+    };
 
     const updateDirectStatus = () => {
         const documents = String(directInput?.value || '')
@@ -1284,7 +1355,9 @@ export function render(container, currentData, characteristics) {
         columnInputPanel.hidden = mode !== 'column';
         directInputPanel.hidden = mode !== 'direct';
         dataOverview.hidden = mode !== 'column' || data.length === 0;
+        results.__stopMining?.();
         results.style.display = 'none';
+        results.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
         results.innerHTML = '';
         if (mode === 'direct') directInput.focus();
     };
@@ -1293,15 +1366,38 @@ export function render(container, currentData, characteristics) {
         button.addEventListener('click', () => setInputMode(button.dataset.tmInputMode));
     });
     directInput?.addEventListener('input', updateDirectStatus);
+    document.getElementById('tm-engine').addEventListener('change', event => {
+        // 辞書を使う場合、別の解析器による複合語候補を自動で混ぜない。
+        const fast = event.target.value === 'fast';
+        for (const id of ['tm-auto-suggest', 'tm-merge-compounds']) {
+            document.getElementById(id).checked = fast;
+        }
+        if (!fast) {
+            const field = document.getElementById('tm-force-terms');
+            field.value = parseTermList(field.value).filter(term => !autoSuggestState.added.has(term)).join('、');
+            autoSuggestState.added.clear();
+            document.getElementById('tm-suggest-status').textContent = '';
+        }
+        results.__stopMining?.();
+        results.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
+        results.replaceChildren();
+        results.style.display = 'none';
+    });
     document.getElementById('tm-suggest-force-terms')
         ?.addEventListener('click', () => addSuggestedForceTerms(data));
     const networkFilterMode = document.getElementById('tm-network-filter-mode');
     const jaccardThresholdSetting = document.getElementById('tm-jaccard-threshold-setting');
     const updateNetworkFilterSettings = () => {
-        jaccardThresholdSetting.hidden = networkFilterMode.value !== 'threshold';
+        const threshold = networkFilterMode.value === 'threshold';
+        jaccardThresholdSetting.hidden = !threshold;
+        document.getElementById('tm-network-edge-limit').closest('label').hidden = threshold;
+        document.getElementById('tm-standardize-setting').hidden = directInputPanel.hidden === false
+            || !document.getElementById('category-var')?.value;
     };
+    document.getElementById('category-var')?.addEventListener('change', updateNetworkFilterSettings);
+    inputModeButtons.forEach(button => button.addEventListener('click', updateNetworkFilterSettings));
     networkFilterMode?.addEventListener('change', updateNetworkFilterSettings);
-    updateNetworkFilterSettings();
     updateDirectStatus();
     setInputMode(initialInputMode);
+    updateNetworkFilterSettings();
 }
