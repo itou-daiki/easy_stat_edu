@@ -1,4 +1,4 @@
-import { CHART_FONT_FAMILY, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors } from '../utils.js';
+import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors } from '../utils.js';
 
 
 
@@ -432,8 +432,12 @@ function createCorrelationTable(variables, matrix, pValues, nValues, ciLower, ci
 
 function plotHeatmap(variables, matrix, methodLabel) {
     const barTitle = methodLabel ? `${methodLabel}相関係数` : '相関係数';
+    const n = variables.length;
     const data = [{
         z: matrix,
+        text: matrix.map(row => row.map(value => Number.isFinite(value) ? value.toFixed(2) : '-')),
+        texttemplate: '%{text}',
+        textfont: { size: Math.max(10, Math.min(15, 18 - n)) },
         x: variables,
         y: variables,
         type: 'heatmap',
@@ -450,57 +454,28 @@ function plotHeatmap(variables, matrix, methodLabel) {
     }];
 
     // 変数の数に応じてサイズを動的に調整
-    const n = variables.length;
     const baseCellSize = 80; // 基本セルサイズ
     const minSize = 450;
     const maxSize = 900;
     const calculatedSize = Math.max(minSize, Math.min(maxSize, n * baseCellSize + 200));
-
-    // フォントサイズも変数の数に応じて調整
-    const fontSize = Math.max(10, Math.min(16, 18 - n));
 
     const layout = getAcademicLayout({
         title: '',
         height: calculatedSize,
         width: calculatedSize + 100, // カラーバー分の余白
         // Adjust margins to prevent long labels from being cut off
-        margin: { l: 150, r: 80, b: 150, t: 50 },
+        margin: { l: 64, r: 30, b: 120, t: 46 },
         xaxis: {
+            type: 'category', automargin: true,
             tickangle: -45, // Rotate x-axis labels to prevent overlap
             tickfont: { size: Math.max(10, 14 - Math.floor(n / 3)) }
         },
         yaxis: {
-            automargin: true, // Automatically adjust margin for y-axis labels
+            type: 'category', autorange: 'reversed', automargin: true,
             tickfont: { size: Math.max(10, 14 - Math.floor(n / 3)) }
         },
         annotations: []
     });
-
-    // セル内に相関係数の値をアノテーションとして追加
-    for (let i = 0; i < variables.length; i++) {
-        for (let j = 0; j < variables.length; j++) {
-            const value = matrix[i][j];
-            // 背景色が暗い（強い相関）場合は白文字、明るい場合は黒文字
-            // RdBuスケール: -1は赤(暗)、0は白(明)、1は青(暗)
-            const absValue = Math.abs(value);
-            const textColor = absValue > 0.5 ? 'white' : 'black';
-
-            layout.annotations.push({
-                xref: 'x',
-                yref: 'y',
-                x: variables[j],
-                y: variables[i],
-                text: isNaN(value) ? '-' : value.toFixed(2),
-                font: {
-                    family: CHART_FONT_FAMILY,
-                    size: fontSize,
-                    color: textColor,
-                    weight: absValue >= 0.7 ? 'bold' : 'normal'
-                },
-                showarrow: false
-            });
-        }
-    }
 
     // 軸ラベルとタイトルの表示切り替え
     const axisControl = document.getElementById('show-axis-labels');
@@ -543,7 +518,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
         width: width,
         showlegend: false,
         // 最下行の横軸ラベルと変数名の両方を表示するため下余白を確保
-        margin: { l: 100, r: 40, t: 40, b: 120 },
+        margin: { l: 80, r: 20, t: 40, b: 120 },
         annotations: []
     });
     // ベースの xaxis/yaxis を削除（個別セルの軸設定と干渉するため）
@@ -552,7 +527,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
     const layout = baseLayout;
 
     // ドメイン計算 (目盛りラベル表示のためギャップ拡大)
-    const gap = 0.07;
+    const gap = Math.min(0.07, 0.25 / n);
     const size = (1 - (n - 1) * gap) / n;
 
     // グリッド作成用のループ
@@ -634,13 +609,13 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                 traces.push({
                     x: [0.5],
                     y: [0.5],
-                    text: [isNaN(r) ? '-' : `${r.toFixed(3)}${sig}`],
+                    text: [Number.isFinite(r) ? `${r.toFixed(3)}${sig}` : '-'],
                     mode: 'text',
                     xaxis: xaxis,
                     yaxis: yaxis,
                     type: 'scatter',
                     textfont: {
-                        size: 16,
+                        size: Math.max(10, Math.min(15, 17 - n)),
                         color: textColor,
                         weight: weight
                     },
@@ -688,15 +663,12 @@ function plotScatterMatrix(variables, currentData, matrixData) {
         const yStart = 1 - (k + 1) * (size + gap) + gap;
         const yCenter = yStart + size / 2;
 
-        // マージンに合わせたラベル位置（tickの下に変数名が来るよう調整）
-        const yLabelX = -(60 / width);
-        const xLabelY = -(80 / height);
-
         // X-axis Label (Bottom)
         layout.annotations.push({
             text: variables[k],
             xref: 'paper', yref: 'paper',
-            x: xCenter, y: xLabelY,
+            x: xCenter, y: 0, yshift: -26,
+            _annotationType: 'matrixX',
             xanchor: 'center', yanchor: 'top',
             showarrow: false,
             font: { size: 12, weight: 'bold' }
@@ -706,7 +678,8 @@ function plotScatterMatrix(variables, currentData, matrixData) {
         layout.annotations.push({
             text: variables[k],
             xref: 'paper', yref: 'paper',
-            x: yLabelX, y: yCenter,
+            x: 0, xshift: -34, y: yCenter,
+            _annotationType: 'matrixY',
             xanchor: 'right', yanchor: 'middle',
             showarrow: false,
             font: { size: 12, weight: 'bold' }
@@ -720,13 +693,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
     const showGraphTitle = titleControl?.checked ?? true;
 
     if (!showAxisLabels) {
-        Object.keys(layout).forEach(key => {
-            if (key.startsWith('xaxis') || key.startsWith('yaxis')) {
-                if (layout[key].title) {
-                    layout[key].title.text = '';
-                }
-            }
-        });
+        layout.annotations.forEach(annotation => { annotation.visible = false; });
     }
 
     if (showGraphTitle) {

@@ -384,6 +384,9 @@ export function plotLoadingsHeatmap(variables, loadings, rotation) {
         x: variables,
         y: components,
         type: 'heatmap',
+        text: z.map(row => row.map(value => Number.isFinite(value) ? value.toFixed(2) : '-')),
+        texttemplate: '%{text}',
+        textfont: { size: 13 },
         colorscale: academicColors.divergingScale,
         zmin: -1,
         zmax: 1
@@ -392,7 +395,8 @@ export function plotLoadingsHeatmap(variables, loadings, rotation) {
     const layout = getAcademicLayout({
         title: `因子負荷量ヒートマップ${rotationText}`,
         height: 300 + (components.length * 30),
-        xaxis: { side: 'bottom' }
+        xaxis: { side: 'bottom', type: 'category', automargin: true },
+        yaxis: { type: 'category', autorange: 'reversed', automargin: true }
     });
 
     Plotly.newPlot('loadings-heatmap', data, layout, createPlotlyConfig('因子分析_負荷量', variables));

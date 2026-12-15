@@ -177,7 +177,7 @@ function runMultipleRegression(currentData) {
                 // Convert math.js matrix/arrays to JS arrays if needed (helpers performRegression handles conversions mostly, but let's be safe)
                 const fittedArr = Array.isArray(yPred) ? yPred : yPred.toArray().flat();
                 const residArr = Array.isArray(residuals) ? residuals : residuals.toArray().flat();
-                plotResidualsVsFitted(`diagnostic-plot-${idx}`, fittedArr, residArr);
+                plotResidualsVsFitted(`diagnostic-plot-${idx}`, fittedArr, residArr, dependentVar);
             }, 0);
 
             // Generate APA Table

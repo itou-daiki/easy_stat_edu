@@ -128,11 +128,12 @@ export function displayVisualization(testResults, testType) {
                 { showLegend: false }
             );
             const boxTitle = titleControl.checked ? `分布の比較: ${result.varName}` : '';
+            const boxYAxisTitle = testType === 'paired' ? '測定値' : yAxisTitle;
             const boxLayout = getAcademicLayout({
                 title: boxTitle,
                 xaxis: { title: xAxisTitle },
-                yaxis: { title: yAxisTitle },
-                boxmode: 'group',
+                yaxis: { title: boxYAxisTitle },
+                boxmode: 'overlay',
                 shapes: [],
                 annotations: [],
                 margin: { t: 60, b: 80, l: 60, r: 20 }
@@ -165,36 +166,48 @@ export function displayVisualization(testResults, testType) {
                         data: boxView.traces,
                         layout: boxLayout,
                         config: boxConfig,
-                        labels: { title: boxTitle, x: xAxisTitle, y: yAxisTitle }
+                        labels: { title: boxTitle, x: xAxisTitle, y: boxYAxisTitle }
                     }
                 ]
             };
 
         } else if (testType === 'one-sample') {
-            // 1サンプルt検定の可視化
+            // A line trace with one category has no length. Span the paper in both views.
+            const reference = {
+                type: 'line', xref: 'paper', x0: 0, x1: 1,
+                yref: 'y', y0: result.mu, y1: result.mu,
+                line: { color: academicColors.accent, dash: 'dash', width: 2 }
+            };
+            const referenceLabel = {
+                xref: 'paper', x: 1, xanchor: 'right',
+                yref: 'y', y: result.mu, yanchor: 'bottom',
+                text: `検定値 μ=${result.mu}`, showarrow: false,
+                bgcolor: 'rgba(255,255,255,0.9)',
+                font: { color: '#ad342c', size: 12 }
+            };
+            const se = result.std1 / Math.sqrt(result.n1);
+            const low = Math.min(0, result.mu, result.mean1 - se);
+            const high = Math.max(0, result.mu, result.mean1 + se);
+            const padding = (high - low || 1) * 0.16;
             data = [{
                 x: [result.varName],
                 y: [result.mean1],
-                error_y: { type: 'data', array: [result.std1 / Math.sqrt(result.n1)], visible: true },
+                error_y: { type: 'data', array: [se], visible: true },
                 type: 'bar',
                 marker: { color: academicColors.primary },
-                name: 'サンプル平均'
-            }, {
-                x: [result.varName],
-                y: [result.mu],
-                type: 'scatter',
-                mode: 'lines',
-                line: { color: academicColors.accent, dash: 'dash', width: 2 },
-                name: `検定値 (μ=${result.mu})`
+                name: 'サンプル平均',
+                showlegend: false
             }];
 
             title = titleControl.checked ? `1サンプルt検定: ${result.varName}` : '';
 
             layout = getAcademicLayout({
                 title,
-                xaxis: { title: result.varName },
-                yaxis: { title: '値' },
-                showlegend: true,
+                xaxis: { type: 'category' },
+                yaxis: { title: '値', range: [low < 0 ? low - padding : 0, high + padding] },
+                showlegend: false,
+                shapes: [reference],
+                annotations: [referenceLabel],
                 margin: { t: 60, b: 80, l: 60, r: 20 }
             });
 
@@ -208,37 +221,17 @@ export function displayVisualization(testResults, testType) {
             const boxMinimum = Math.min(boxView.minimum ?? result.mu, result.mu);
             const boxMaximum = Math.max(boxView.maximum ?? result.mu, result.mu);
             const boxRange = Math.max(boxMaximum - boxMinimum, Math.abs(boxMaximum) * 0.1, 1);
-            const boxRecommendedMaximum = boxMaximum + boxRange * 0.12;
+            const boxRecommendedMaximum = boxMaximum + boxRange * 0.16;
             const boxLayout = getAcademicLayout({
                 title: boxTitle,
-                xaxis: { title: result.varName },
+                xaxis: { type: 'category' },
                 yaxis: {
                     title: '値',
                     range: [boxMinimum - boxRange * 0.08, boxRecommendedMaximum]
                 },
                 showlegend: false,
-                boxmode: 'group',
-                shapes: [{
-                    type: 'line',
-                    xref: 'paper',
-                    x0: 0,
-                    x1: 1,
-                    yref: 'y',
-                    y0: result.mu,
-                    y1: result.mu,
-                    line: { color: academicColors.accent, dash: 'dash', width: 2 }
-                }],
-                annotations: [{
-                    xref: 'paper',
-                    x: 1,
-                    xanchor: 'right',
-                    yref: 'y',
-                    y: result.mu,
-                    yanchor: 'bottom',
-                    text: `検定値 μ=${result.mu}`,
-                    showarrow: false,
-                    font: { color: academicColors.accent, size: 12 }
-                }],
+                shapes: [{ ...reference }],
+                annotations: [{ ...referenceLabel }],
                 margin: { t: 60, b: 80, l: 60, r: 20 }
             });
             boxLayout._recommendedMaxY = boxRecommendedMaximum;
@@ -252,11 +245,7 @@ export function displayVisualization(testResults, testType) {
                         data,
                         layout,
                         config,
-                        labels: {
-                            title,
-                            x: result.varName,
-                            y: '値'
-                        }
+                        labels: { title, x: '', y: '値' }
                     },
                     {
                         key: 'box',
@@ -264,11 +253,7 @@ export function displayVisualization(testResults, testType) {
                         data: boxView.traces,
                         layout: boxLayout,
                         config: boxConfig,
-                        labels: {
-                            title: boxTitle,
-                            x: result.varName,
-                            y: '値'
-                        }
+                        labels: { title: boxTitle, x: '', y: '値' }
                     }
                 ]
             };

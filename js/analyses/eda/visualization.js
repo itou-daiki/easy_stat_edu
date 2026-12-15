@@ -4,7 +4,7 @@
  * @module eda/visualization
  */
 
-import { createPlotlyConfig, getTategakiAnnotation, getBottomTitleAnnotation, getAcademicLayout, academicColors } from '../../utils.js';
+import { createPlotlyConfig, getTategakiAnnotation, getBottomTitleAnnotation, getAcademicLayout, academicColors, contingencyHeatmap, buildContingencyTable } from '../../utils.js';
 import { calculateSkewness, calculateKurtosis } from './descriptive.js';
 
 // ======================================================================
@@ -134,7 +134,7 @@ export function renderCategoricalPlot(col, valueCounts, plotId, sortOrder) {
         if (bottomTitle) barLayout.annotations.push(bottomTitle);
     }
 
-    Plotly.newPlot(plotId, [barTrace], barLayout);
+    Plotly.newPlot(plotId, [barTrace], barLayout, createPlotlyConfig('EDA_度数分布', col));
 }
 
 // ======================================================================
@@ -463,29 +463,7 @@ export function plotNumericVsNumeric(currentData, var1, var2, container) {
  * @param {HTMLElement} container - 描画先コンテナ
  */
 export function plotCategoricalVsCategorical(currentData, var1, var2, container) {
-    const crossTab = {};
-    const var1Values = new Set();
-    const var2Values = new Set();
-
-    currentData.forEach(row => {
-        const v1 = row[var1];
-        const v2 = row[var2];
-        if (v1 !== null && v1 !== undefined && v2 !== null && v2 !== undefined) {
-            var1Values.add(v1);
-            var2Values.add(v2);
-
-            if (!crossTab[v1]) crossTab[v1] = {};
-            crossTab[v1][v2] = (crossTab[v1][v2] || 0) + 1;
-        }
-    });
-
-    const var1Array = Array.from(var1Values).sort();
-    const var2Array = Array.from(var2Values).sort();
-
-    const zData = var1Array.map(v1 =>
-        var2Array.map(v2 => crossTab[v1]?.[v2] || 0)
-    );
-
+    const { observed, rowKeys, colKeys } = buildContingencyTable(currentData, var1, var2);
     const plotId = 'two-vars-plot';
     container.innerHTML = `
         <div style="padding: 1.5rem; background: #fafbfc; border-radius: 8px; border-left: 4px solid #1e90ff;">
@@ -496,19 +474,12 @@ export function plotCategoricalVsCategorical(currentData, var1, var2, container)
         </div>
     `;
 
-    const trace = {
-        z: zData,
-        x: var2Array,
-        y: var1Array,
-        type: 'heatmap',
-        colorscale: academicColors.heatmapScale,
-        showscale: true
-    };
+    const trace = contingencyHeatmap(observed, rowKeys, colKeys);
 
     const layout = getAcademicLayout({
         title: `度数：【${var1}】×【${var2}】`,
-        xaxis: { title: var2 },
-        yaxis: { title: var1 }
+        xaxis: { type: 'category', title: var2 },
+        yaxis: { type: 'category', autorange: 'reversed', title: var1 }
     });
 
     const showAxisLabels = document.getElementById('show-axis-labels')?.checked ?? true;

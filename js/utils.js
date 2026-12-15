@@ -1216,6 +1216,22 @@ export const academicColors = {
     divergingScale: [[0, '#b2182b'], [0.25, '#ef8a62'], [0.5, '#f7f7f7'], [0.75, '#67a9cf'], [1, '#2166ac']]
 };
 
+export function contingencyHeatmap(observed, rowKeys, colKeys, label = '度数', percent = false) {
+    const caption = translateText(label);
+    const trace = {
+        type: 'heatmap', z: observed, x: colKeys.map(String), y: rowKeys.map(String),
+        colorscale: academicColors.heatmapScale,
+        colorbar: { title: caption, thickness: 14, ticksuffix: percent ? '%' : '' },
+        hovertemplate: `%{y} × %{x}<br>${caption}: %{z${percent ? ':.1f' : ''}}${percent ? '%' : ''}<extra></extra>`
+    };
+    // Let Plotly size the labels and contrast them with the cell background.
+    if (colKeys.length <= 20 && rowKeys.length <= 25) {
+        trace.texttemplate = percent ? '%{z:.1f}%' : '%{z}';
+        trace.textfont = { size: 15 };
+    }
+    return trace;
+}
+
 const ACCESSIBLE_BAR_PATTERNS = ['', '/', '\\', 'x', '.', '-', '|', '+'];
 const ACCESSIBLE_MARKER_SYMBOLS = [
     'circle', 'square', 'diamond', 'cross', 'triangle-up', 'triangle-down', 'x', 'star'
@@ -2667,41 +2683,11 @@ function getTypedAnnotation(layout, type) {
 }
 
 function getRenderedPlotLabels(plot) {
-    const plotRect = plot.getBoundingClientRect();
-    const annotationCandidates = Array.from(plot.querySelectorAll('.annotation-text'))
-        .map(element => ({
-            text: element.textContent?.trim() || '',
-            rect: element.getBoundingClientRect()
-        }))
-        .filter(item => item.text);
-    const bottomCandidate = annotationCandidates
-        .filter(item => {
-            if (!plotRect.height) return false;
-            const centerY = item.rect.top + item.rect.height / 2;
-            return centerY > plotRect.top + plotRect.height * 0.7
-                && !/^(?:\*+|†|n\.s\.)$/i.test(item.text);
-        })
-        .sort((a, b) => b.rect.top - a.rect.top || b.text.length - a.text.length)[0];
-    const verticalCandidate = annotationCandidates
-        .filter(item => {
-            if (!plotRect.width || item === bottomCandidate) return false;
-            const centerX = item.rect.left + item.rect.width / 2;
-            const centerY = item.rect.top + item.rect.height / 2;
-            return centerX < plotRect.left + plotRect.width * 0.2
-                && centerY > plotRect.top + plotRect.height * 0.15
-                && centerY < plotRect.top + plotRect.height * 0.85;
-        })
-        .sort((a, b) => a.rect.left - b.rect.left)[0];
-    const graphTitle = plot.querySelector('.gtitle')?.textContent?.trim() || '';
-    const xTitle = plot.querySelector('.xtitle')?.textContent?.trim() || '';
-    const yTitle = plot.querySelector('.ytitle')?.textContent?.trim() || '';
-
+    // Cell values and matrix headers are annotations too. Only typed annotations are axis or chart titles.
     return {
-        title: graphTitle || bottomCandidate?.text || '',
-        titleUsesAnnotation: !graphTitle && Boolean(bottomCandidate),
-        x: xTitle,
-        y: yTitle || verticalCandidate?.text || '',
-        yUsesAnnotation: !yTitle && Boolean(verticalCandidate)
+        title: plot.querySelector('.gtitle')?.textContent?.trim() || '',
+        x: plot.querySelector('.xtitle')?.textContent?.trim() || '',
+        y: plot.querySelector('.ytitle')?.textContent?.trim() || ''
     };
 }
 
@@ -3009,25 +2995,31 @@ function resizePlotlyTarget(plot) {
     });
 }
 
-function wrapVisualizationTitle(text, figureWidth) {
-    const sourceLines = String(text ?? '')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .split('\n');
-    if (figureWidth >= 520) return sourceLines.join('<br>');
+let titleMeasureContext;
 
-    const reservedWidth = figureWidth < 360 ? 112 : 32;
-    const maximumCharacters = Math.max(8, Math.floor((figureWidth - reservedWidth) / 16));
-    return sourceLines
-        .flatMap(line => {
-            const characters = Array.from(line);
-            if (characters.length <= maximumCharacters) return [line];
-            const chunks = [];
-            for (let index = 0; index < characters.length; index += maximumCharacters) {
-                chunks.push(characters.slice(index, index + maximumCharacters).join(''));
+function wrapVisualizationTitle(text, figureWidth, font = {}) {
+    const ctx = titleMeasureContext ??= document.createElement('canvas').getContext('2d');
+    const size = Number(font.size) || 16;
+    ctx.font = `bold ${size}px ${font.family || CHART_FONT_FAMILY}`;
+    const available = Math.max(80, figureWidth - 44);
+    const lines = [];
+    for (const source of String(text ?? '').replace(/<br\s*\/?>/gi, '\n').split('\n')) {
+        let line = '';
+        // Keep English words, decimals and closing punctuation together where possible.
+        const parts = source.match(/[a-zA-Z0-9_.-]+%?|[一-龯々]+|[^\s]|\s+/gu) || [];
+        for (const part of parts) {
+            const pieces = ctx.measureText(part).width > available ? Array.from(part) : [part];
+            for (const piece of pieces) {
+                if (line && ctx.measureText(line + piece).width > available && !/^[）)、。％%」】]/u.test(piece)) {
+                    lines.push(line.trimEnd());
+                    line = '';
+                }
+                if (line || piece.trim()) line += piece;
             }
-            return chunks;
-        })
-        .join('<br>');
+        }
+        lines.push(line.trimEnd());
+    }
+    return lines.join('<br>');
 }
 
 // 図の下のタイトルは、グラフ部分の下端から最低この距離（px）だけ離す。
@@ -3158,16 +3150,6 @@ function updatePlotAccessibility(state) {
     }
 }
 
-function computeMedianValue(values) {
-    const nums = (Array.isArray(values) ? values : [])
-        .map(Number)
-        .filter(v => Number.isFinite(v))
-        .sort((a, b) => a - b);
-    if (nums.length === 0) return null;
-    const mid = Math.floor(nums.length / 2);
-    return nums.length % 2 === 0 ? (nums[mid - 1] + nums[mid]) / 2 : nums[mid];
-}
-
 function capturePlotlyDataLabelSnapshots(traces) {
     return (Array.isArray(traces) ? traces : []).map((trace, index) => ({
         index,
@@ -3179,53 +3161,30 @@ function capturePlotlyDataLabelSnapshots(traces) {
     }));
 }
 
-function buildBoxMedianDataLabelAnnotations(traces) {
+function buildBoxMedianDataLabelAnnotations(plot, width) {
     const list = [];
-    (Array.isArray(traces) ? traces : []).forEach((trace, idx) => {
-        if (trace?.type !== 'box') return;
-        const yVals = Array.isArray(trace.y) ? trace.y : null;
-        if (!yVals || yVals.length === 0) return;
-
-        // トレースに x カテゴリ配列がある場合はカテゴリごとに中央値を算出
-        if (Array.isArray(trace.x) && trace.x.length === yVals.length) {
-            const grouped = new Map();
-            trace.x.forEach((cat, i) => {
-                if (!grouped.has(cat)) grouped.set(cat, []);
-                grouped.get(cat).push(yVals[i]);
+    // Plotly already calculated both the median and the category offset for each visible box.
+    // Reading those values keeps labels aligned with grouped boxes even when a cell is empty.
+    for (const series of plot.calcdata || []) {
+        const trace = series[0]?.trace;
+        if (trace?.type !== 'box' || trace.visible !== true || trace.orientation === 'h') continue;
+        const offset = series[0].t?.bPos ?? 0;
+        const dense = width < 500 || plot._fullLayout?.boxmode === 'group';
+        for (const { pos, med } of series) {
+            if (!Number.isFinite(pos) || !Number.isFinite(med)) continue;
+            const value = Number(med.toFixed(2));
+            list.push({
+                x: pos + offset, y: med, xref: trace.xaxis, yref: trace.yaxis,
+                text: dense ? String(value) : `Mdn=${value}`,
+                hovertext: (getLocale() === 'en' ? 'Median: ' : '中央値: ') + value,
+                showarrow: false, yshift: 10,
+                font: { size: dense ? 10 : 11, color: '#17202c', family: CHART_FONT_FAMILY },
+                bgcolor: 'rgba(255, 255, 255, 0.9)',
+                borderpad: 1,
+                meta: { easyStatDataLabel: true }
             });
-            grouped.forEach((vals, cat) => {
-                const mdn = computeMedianValue(vals);
-                if (mdn === null) return;
-                list.push({
-                    x: cat,
-                    y: mdn,
-                    text: `Mdn=${mdn.toFixed(2)}`,
-                    showarrow: false,
-                    yshift: 12,
-                    font: { size: 11, color: '#17202c', family: CHART_FONT_FAMILY },
-                    bgcolor: 'rgba(255, 255, 255, 0.82)',
-                    borderpad: 2,
-                    meta: { easyStatDataLabel: true }
-                });
-            });
-            return;
         }
-
-        const mdn = computeMedianValue(yVals);
-        if (mdn === null) return;
-        const xVal = trace.name ?? idx;
-        list.push({
-            x: xVal,
-            y: mdn,
-            text: `Mdn=${mdn.toFixed(2)}`,
-            showarrow: false,
-            yshift: 12,
-            font: { size: 11, color: '#17202c', family: CHART_FONT_FAMILY },
-            bgcolor: 'rgba(255, 255, 255, 0.82)',
-            borderpad: 2,
-            meta: { easyStatDataLabel: true }
-        });
-    });
+    }
     return list;
 }
 
@@ -3249,9 +3208,12 @@ function applyPlotlyTraceDataLabels(plot, snapshots, visible) {
                     textposition: visible ? (snap.textposition ?? 'auto') : 'none'
                 }, [snap.index]);
             } else if (type === 'bar') {
+                const hasErrorBars = trace.error_y?.visible !== false && Array.isArray(trace.error_y?.array);
+                const value = trace.orientation === 'h' ? 'x' : 'y';
                 window.Plotly.restyle(plot, {
-                    texttemplate: visible ? '%{y}' : '',
-                    textposition: visible ? 'auto' : 'none'
+                    texttemplate: visible ? (hasErrorBars ? '%{y:.3~g}' : '%{' + value + ':.4~g}') : '',
+                    textposition: visible ? (hasErrorBars ? 'inside' : 'auto') : 'none',
+                    ...(hasErrorBars ? { insidetextanchor: 'middle', textangle: 0, 'textfont.size': 11 } : {})
                 }, [snap.index]);
             }
             return;
@@ -3285,11 +3247,40 @@ function applyPlotEditorState(state) {
             ? state.plotSpec.layout.annotations
             : []);
     let annotationsChanged = false;
+    if (annotations.some(ann => ann?._annotationType === 'bracket')) {
+        // Hiding a series shifts grouped bars and boxes. Full-set comparisons no longer align.
+        const visible = !plot.data.some(trace => trace.visible === 'legendonly');
+        annotations = annotations.map(ann => ann?._annotationType === 'bracket' ? { ...ann, visible } : ann);
+        update.shapes = (plot.layout.shapes || []).map(shape => shape._comparisonBracket ? { ...shape, visible } : shape);
+        annotationsChanged = true;
+    }
+    const compact = dimensions.width < 500;
+    const margins = { ...state.originalMargins };
+    if (state.ySource === 'annotation') {
+        if (compact) {
+            margins.l = 72;
+            margins.r = Math.min(margins.r, 22);
+        }
+        update['margin.l'] = margins.l;
+        update['margin.r'] = margins.r;
+    }
+    if (state.legendCheckbox && state.titleSource === 'annotation' && !state.originalLegend.orientation) {
+        const moveLegend = compact && state.legendCheckbox.checked;
+        if (moveLegend || state.movedLegend) {
+            update.legend = moveLegend ? {
+                ...state.originalLegend,
+                orientation: 'h', x: 0.5, xanchor: 'center', y: 1.02, yanchor: 'bottom',
+                font: { ...state.originalLegend.font, size: 11 }
+            } : { ...state.originalLegend };
+            state.movedLegend = moveLegend;
+        }
+    }
 
     if (state.titleSource === 'annotation') {
         const displayTitle = wrapVisualizationTitle(
             state.titleInput.value,
-            dimensions.width
+            dimensions.width,
+            state.titleAnnotation?.font
         );
         annotations = setTypedAnnotation(
             annotations,
@@ -3310,14 +3301,24 @@ function applyPlotEditorState(state) {
         annotations = positionBottomTitleAnnotations(
             annotations,
             dimensions,
-            plot.layout || state.plotSpec?.layout,
+            { margin: margins },
             update['margin.b']
         );
         annotationsChanged = true;
     } else {
-        update['title.text'] = state.titleCheckbox.checked
-            ? wrapVisualizationTitle(state.titleInput.value, dimensions.width)
-            : '';
+        const font = plot._fullLayout?.title?.font;
+        const text = state.titleCheckbox.checked
+            ? wrapVisualizationTitle(state.titleInput.value, dimensions.width, font) : '';
+        update['title.text'] = text;
+        if (state.topTitlePadding != null) {
+            // Plotly anchors the first line to the plotting frame, not the last line.
+            const lines = text.split('<br>').length;
+            const fontSize = font?.size || 16;
+            const pad = state.topTitlePadding + Math.ceil((lines - 1) * fontSize * 1.3);
+            update['title.pad.b'] = pad;
+            update['title.automargin'] = lines === 1;
+            update['margin.t'] = lines > 1 ? Math.max(margins.t, pad + fontSize + 10) : margins.t;
+        }
     }
 
     update['xaxis.title.text'] = state.xCheckbox.checked ? state.xInput.value : '';
@@ -3326,8 +3327,8 @@ function applyPlotEditorState(state) {
         annotations = setTypedAnnotation(
             annotations,
             'tategaki',
-            state.yAnnotation,
-            state.yInput.value.split('').join('<br>'),
+            { ...state.yAnnotation, x: 0, xshift: -Math.round(margins.l * 0.6) },
+            Array.from(state.yInput.value).join('<br>'),
             state.yCheckbox.checked
         );
         annotationsChanged = true;
@@ -3336,6 +3337,14 @@ function applyPlotEditorState(state) {
         update['yaxis.title.text'] = state.yCheckbox.checked ? state.yInput.value : '';
     }
 
+    if (annotations.some(ann => ann?._annotationType === 'matrixX' || ann?._annotationType === 'matrixY')) {
+        annotations = annotations.map(ann => {
+            if (ann?._annotationType === 'matrixX') return { ...ann, visible: state.xCheckbox.checked };
+            if (ann?._annotationType === 'matrixY') return { ...ann, visible: state.yCheckbox.checked };
+            return ann;
+        });
+        annotationsChanged = true;
+    }
     if (state.legendCheckbox) {
         update.showlegend = state.legendCheckbox.checked;
     }
@@ -3345,7 +3354,7 @@ function applyPlotEditorState(state) {
         if (hasBoxTrace) {
             const kept = annotations.filter(ann => !ann?.meta?.easyStatDataLabel);
             annotations = showLabels
-                ? [...kept, ...buildBoxMedianDataLabelAnnotations(plot.data)]
+                ? [...kept, ...buildBoxMedianDataLabelAnnotations(plot, dimensions.width)]
                 : kept;
             annotationsChanged = true;
         }
@@ -3491,6 +3500,11 @@ async function switchPlotlyView(state, requestedKey) {
     try {
         await window.Plotly.react(state.target, data, layout, config);
         state.target.dataset.visualizationView = nextView.key;
+        state.dataLabelSnapshots = capturePlotlyDataLabelSnapshots(state.target.data);
+        state.originalMargins = { ...state.target._fullLayout.margin };
+        state.topTitlePadding = getTopTitlePadding(layout.title);
+        state.originalLegend = { ...layout.legend };
+        state.movedLegend = false;
         synchronizePlotlyAxisRangeDescriptors(state);
         state.isEditorRedraw = false;
         applyPlotEditorState(state);
@@ -3574,11 +3588,16 @@ function applyCompactCategoryPlotWidthIfNeeded(plot) {
     plot.style.margin = '0 auto';
     if (window.Plotly?.relayout && plot._fullLayout) {
         const update = { width: compactWidth };
-        if (plot.data.some(trace => trace?.type === 'bar')) update.bargap = 0.35;
+        if (plot.data.length === 1 && plot.data[0].type === 'bar') update.bargap = 0.35;
         if (plot.data.some(trace => trace?.type === 'box')) update.boxgap = 0.25;
         const result = window.Plotly.relayout(plot, update);
         if (result?.catch) result.catch(() => {});
     }
+}
+
+function getTopTitlePadding(title) {
+    return title?.yref === 'paper' && title.yanchor === 'bottom' && title.automargin
+        ? title.pad?.b ?? 14 : null;
 }
 
 function enhancePlotlyFigure(plot, root, installation) {
@@ -3599,16 +3618,16 @@ function enhancePlotlyFigure(plot, root, installation) {
     plot.dataset.visualizationSpecCaptured = String(Boolean(capturedSpec));
     const capturedLayout = capturedSpec?.layout || {};
     const renderedLabels = getRenderedPlotLabels(plot);
-    const storedBottomTitle = getTypedAnnotation(layout, 'bottomTitle')
+    const bottomTitle = getTypedAnnotation(layout, 'bottomTitle')
         || getTypedAnnotation(capturedLayout, 'bottomTitle')
         || getTypedAnnotation(fullLayout, 'bottomTitle');
-    const storedVerticalTitle = getTypedAnnotation(layout, 'tategaki')
+    const verticalTitle = getTypedAnnotation(layout, 'tategaki')
         || getTypedAnnotation(capturedLayout, 'tategaki')
         || getTypedAnnotation(fullLayout, 'tategaki');
     const layoutTitle = getTitleText(layout.title)
         || getTitleText(capturedLayout.title)
         || getTitleText(fullLayout.title)
-        || (!renderedLabels.titleUsesAnnotation ? renderedLabels.title : '');
+        || renderedLabels.title;
     const xTitle = getTitleText(layout.xaxis?.title)
         || getTitleText(capturedLayout.xaxis?.title)
         || getTitleText(fullLayout.xaxis?.title)
@@ -3616,15 +3635,7 @@ function enhancePlotlyFigure(plot, root, installation) {
     const yAxisTitle = getTitleText(layout.yaxis?.title)
         || getTitleText(capturedLayout.yaxis?.title)
         || getTitleText(fullLayout.yaxis?.title)
-        || (!renderedLabels.yUsesAnnotation ? renderedLabels.y : '');
-    const bottomTitle = storedBottomTitle
-        || (renderedLabels.titleUsesAnnotation
-            ? getBottomTitleAnnotation(renderedLabels.title)
-            : null);
-    const verticalTitle = storedVerticalTitle
-        || (renderedLabels.yUsesAnnotation
-            ? getTategakiAnnotation(renderedLabels.y)
-            : null);
+        || renderedLabels.y;
     const titleSource = layoutTitle ? 'layout' : (bottomTitle ? 'annotation' : 'layout');
     const ySource = yAxisTitle ? 'axis' : (verticalTitle ? 'annotation' : 'axis');
     const nearbyHeading = findNearbyHeadingText(plot, root);
@@ -3706,6 +3717,9 @@ function enhancePlotlyFigure(plot, root, installation) {
         titleAnnotation: bottomTitle ? { ...bottomTitle } : null,
         yAnnotation: verticalTitle ? { ...verticalTitle } : null,
         defaultBottomMargin,
+        originalMargins: { ...fullLayout.margin },
+        topTitlePadding: getTopTitlePadding(layout.title),
+        originalLegend: { ...layout.legend },
         titleCheckbox: titleField.checkbox,
         titleInput: titleField.input,
         xCheckbox: xField.checkbox,
@@ -3807,6 +3821,10 @@ function enhancePlotlyFigure(plot, root, installation) {
     plotEditorStates.set(plot, state);
     const viewRegistration = plotViewRegistrations.get(plot);
     if (viewRegistration) attachPlotlyViewControls(state, viewRegistration);
+    plot.on?.('plotly_restyle', ([changes]) => {
+        if (!Object.hasOwn(changes, 'visible')) return;
+        if (plot.data.some(trace => trace.type === 'box') || getTypedAnnotation(plot.layout, 'bracket')) apply();
+    });
     const updateAccessibilityLocale = () => {
         if (!plot.isConnected) {
             installation.localeCallbacks.delete(updateAccessibilityLocale);
@@ -3817,6 +3835,71 @@ function enhancePlotlyFigure(plot, root, installation) {
     installation.localeCallbacks.add(updateAccessibilityLocale);
     apply();
     return true;
+}
+
+function tableClipboardData(table) {
+    const copy = table.cloneNode(true);
+    if (copy.caption?.hidden || copy.caption?.classList.contains('sr-only')) copy.caption.remove();
+    copy.querySelectorAll('script, style, input, select, textarea, [hidden], .sr-only').forEach(el => el.remove());
+    copy.querySelectorAll('button, a').forEach(el => el.replaceWith(el.textContent));
+    const note = table.closest('.apa-table-wrapper')?.querySelector('.apa-table-note');
+    const flatText = element => {
+        const clone = element.cloneNode(true);
+        clone.querySelectorAll('br').forEach(br => br.replaceWith(' '));
+        return clone.textContent.replace(/\s+/g, ' ').trim();
+    };
+    // Keep merged headers aligned when pasting as plain text into a spreadsheet.
+    const rows = Array.from(copy.rows, () => []);
+    Array.from(copy.rows).forEach((row, i) => {
+        let column = 0;
+        for (const cell of row.cells) {
+            while (rows[i][column] !== undefined) column++;
+            for (let j = i; j < Math.min(i + cell.rowSpan, rows.length); j++) {
+                for (let k = 0; k < cell.colSpan; k++) rows[j][column + k] = '';
+            }
+            rows[i][column] = flatText(cell);
+            column += cell.colSpan;
+        }
+    });
+    const lines = rows.map(row => row.join('\t'));
+    if (copy.caption) lines.unshift(flatText(copy.caption));
+    if (note) lines.push(flatText(note));
+    return { text: lines.join('\n'), html: copy.outerHTML + (note?.outerHTML || '') };
+}
+
+function bindTableCopy(table, actions) {
+    let button = table.closest('.apa-table-wrapper')?.querySelector('.copy-table-btn');
+    if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'copy-table-btn visualization-item-editor-reset';
+        button.innerHTML = '<i class="fas fa-copy" aria-hidden="true"></i> 表をコピー';
+        actions.prepend(button);
+    }
+    const status = document.createElement('span');
+    status.className = 'table-copy-status';
+    status.setAttribute('role', 'status');
+    button.after(status);
+    let timer;
+    button.addEventListener('click', async () => {
+        window.clearTimeout(timer);
+        const english = getLocale() === 'en';
+        const { text, html } = tableClipboardData(table);
+        try {
+            if (navigator.clipboard?.write && window.ClipboardItem) {
+                await navigator.clipboard.write([new ClipboardItem({
+                    'text/html': new Blob([html], { type: 'text/html' }),
+                    'text/plain': new Blob([text], { type: 'text/plain' })
+                })]);
+            } else {
+                await navigator.clipboard.writeText(text);
+            }
+            status.textContent = english ? 'Copied' : 'コピーしました';
+        } catch {
+            status.textContent = english ? 'Copy failed. Check browser permissions.' : 'コピーできません。ブラウザの許可を確認してください。';
+        }
+        timer = window.setTimeout(() => { status.textContent = ''; }, 3500);
+    });
 }
 
 function enhanceHtmlTable(table, root) {
@@ -3875,6 +3958,7 @@ function enhanceHtmlTable(table, root) {
         if (!hadCaption) caption.remove();
         return;
     }
+    bindTableCopy(table, editor.body.querySelector('.visualization-item-editor-actions'));
     apply();
 }
 
@@ -4354,6 +4438,7 @@ export function addSignificanceBrackets(layout, pairs, xMap, yMax, yRange, optio
 
         layout.shapes.push({
             type: 'path',
+            _comparisonBracket: true,
             path: path,
             line: { color: 'black', width: 1.5 },
             xref: 'x',
@@ -4504,29 +4589,14 @@ export function generateAPATableHtml(tableId, title, headerRow, dataRows, note) 
         </table>`;
 
     if (note) {
-        html += `<div style="font-size: 0.85em; margin-top: 0.4em; font-family: ${CHART_FONT_FAMILY}; color: #333;">${note}</div>`;
+        html += `<div class="apa-table-note" style="font-size: 0.85em; margin-top: 0.4em; font-family: ${CHART_FONT_FAMILY}; color: #333;">${note}</div>`;
     }
 
     html += `
-        <button onclick="copyAPATable('${tableId}')" class="btn btn-sm btn-outline-secondary" style="margin-top: 0.5rem; font-family: sans-serif; font-size: 0.8rem;">
+        <button type="button" class="copy-table-btn btn btn-sm btn-outline-secondary" style="margin-top: 0.5rem; font-family: sans-serif; font-size: 0.8rem;">
             <i class="fas fa-copy"></i> 表をコピー
         </button>
     </div>
-    <script>
-        if (typeof copyAPATable === 'undefined') {
-            window.copyAPATable = function(id) {
-                const table = document.getElementById(id);
-                const container = table.closest('.apa-table-wrapper');
-                const range = document.createRange();
-                range.selectNode(container);
-                window.getSelection().removeAllRanges();
-                window.getSelection().addRange(range);
-                document.execCommand('copy');
-                window.getSelection().removeAllRanges();
-                alert('表をクリップボードにコピーしました (Word/Excelに貼り付けてください)');
-            }
-        }
-    </script>
     `;
 
     return html;

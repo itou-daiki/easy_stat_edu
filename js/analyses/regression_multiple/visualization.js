@@ -65,21 +65,21 @@ export function plotCombinedPathDiagram(independentVars, allResults) {
         let pText = res.pValueModel < 0.001 ? 'p&lt;.001' : `p=${res.pValueModel.toFixed(3)}`;
 
         annotations.push({
-            x: xRight + 0.13,
+            x: 1, xref: 'paper', xshift: 4,
             y: yPos,
             text: `R²=${res.r2.toFixed(2)}<br>F(${df1},${df2})=${res.fValue.toFixed(2)}<br>${pText}`,
             showarrow: false,
             xanchor: 'left',
             yanchor: 'middle',
-            font: { size: 10, color: '#64748b' },
+            font: { size: 11, color: '#475569' },
             align: 'left'
         });
     });
 
     // --- 矢印＋係数ラベル ---
     // ラベルの重なりを避けるため、矢印ごとに配置位置を分散させる
-    const arrowStartX = xLeft + 0.04;
-    const arrowEndX = xRight - 0.04;
+    const arrowStartX = xLeft;
+    const arrowEndX = xRight;
 
     independentVars.forEach((indName, i) => {
         const indY = indYPositions[i];
@@ -101,6 +101,8 @@ export function plotCombinedPathDiagram(independentVars, allResults) {
                 ax: arrowStartX, ay: indY,
                 axref: 'x', ayref: 'y',
                 showarrow: true,
+                startstandoff: 21,
+                standoff: 26,
                 arrowhead: 2,
                 arrowsize: 1,
                 arrowwidth: width,
@@ -149,18 +151,18 @@ export function plotCombinedPathDiagram(independentVars, allResults) {
     const layout = getAcademicLayout({
         title: '',
         showlegend: false,
-        xaxis: { showgrid: false, zeroline: false, showticklabels: false, range: [-0.05, 1.15], linecolor: 'transparent', mirror: false },
-        yaxis: { showgrid: false, zeroline: false, showticklabels: false, range: [-0.05, 1.05], linecolor: 'transparent', mirror: false },
+        xaxis: { showgrid: false, zeroline: false, showticklabels: false, range: [0, 1], linecolor: 'transparent', mirror: false },
+        yaxis: { showgrid: false, zeroline: false, showticklabels: false, range: [0, 1], linecolor: 'transparent', mirror: false },
         annotations: annotations,
         height: height,
-        margin: { l: 10, r: 10, t: 30, b: 80 }
+        margin: { l: 10, r: 96, t: 30, b: 80 }
     });
 
     // グラフタイトル
     const titleControl = document.getElementById('show-graph-title');
     const showGraphTitle = titleControl?.checked ?? true;
     if (showGraphTitle) {
-        const bottomTitle = getBottomTitleAnnotation('パス図（標準化偏回帰係数: |β| >= 0.1 のみ表示）');
+        const bottomTitle = getBottomTitleAnnotation('パス図（|β| ≥ 0.1）');
         if (bottomTitle) layout.annotations.push(bottomTitle);
     }
 
@@ -172,8 +174,9 @@ export function plotCombinedPathDiagram(independentVars, allResults) {
  * @param {string} containerId - コンテナID
  * @param {Array<number>} fitted - 予測値
  * @param {Array<number>} residuals - 残差
+ * @param {string} dependentVar - 目的変数
  */
-export function plotResidualsVsFitted(containerId, fitted, residuals) {
+export function plotResidualsVsFitted(containerId, fitted, residuals, dependentVar) {
     const trace = {
         x: fitted,
         y: residuals,
@@ -199,5 +202,5 @@ export function plotResidualsVsFitted(containerId, fitted, residuals) {
         }]
     });
 
-    Plotly.newPlot(containerId, [trace], layout, { displayModeBar: false, responsive: true });
+    Plotly.newPlot(containerId, [trace], layout, createPlotlyConfig('重回帰分析_残差', dependentVar));
 }

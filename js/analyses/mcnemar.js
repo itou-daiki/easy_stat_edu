@@ -362,30 +362,19 @@ function plotContingencyHeatmap(a, b, c, d, var1, var2, label0, label1) {
         x: labels,
         y: labels,
         type: 'heatmap',
-        colorscale: [[0, '#fef3c7'], [1, '#22c55e']],
+        colorscale: [[0, '#f0f7ff'], [1, '#2c6ba0']],
         showscale: false,
+        text: [[String(a), 'b = ' + b], ['c = ' + c, String(d)]],
+        texttemplate: '%{text}',
+        textfont: { size: 16 },
         hoverinfo: 'none'
     };
 
-    const annotations = [];
-    for (let i = 0; i < 2; i++) {
-        for (let j = 0; j < 2; j++) {
-            const isDiscordant = (i === 0 && j === 1) || (i === 1 && j === 0);
-            annotations.push({
-                x: labels[j], y: labels[i],
-                text: `<b>${z[i][j]}</b>${isDiscordant ? ' ⚡' : ''}`,
-                showarrow: false,
-                font: { size: 18, color: '#333' }
-            });
-        }
-    }
-
     const layout = getAcademicLayout({
         title: { text: '分割表ヒートマップ', font: { size: 14 } },
-        xaxis: { title: var2, side: 'bottom' },
-        yaxis: { title: var1, autorange: 'reversed' },
-        margin: { l: 100, b: 80, r: 20, t: 50 },
-        annotations: annotations
+        xaxis: { title: var2, type: 'category', side: 'bottom', automargin: true },
+        yaxis: { title: var1, type: 'category', autorange: 'reversed', automargin: true },
+        margin: { l: 80, b: 80, r: 20, t: 50 }
     });
 
     Plotly.newPlot(

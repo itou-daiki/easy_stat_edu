@@ -3,6 +3,7 @@
 // ==========================================
 import { showError, escapeHtml, isMissingCell, showLoadingMessage, hideLoadingMessage, toggleCollapsible, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
 import { loadScriptOnce } from './resource_loader.js';
+import { copyTextToClipboard, openChatGPT } from './chatgpt_handoff.js';
 import { initGuidedMode, refreshGuidedMode, applyGuidedAnalysis } from './guided/guided_mode.js';
 import { buildAnalysisRationale, getResearchPurpose, installResearchPurposeField } from './ai_research_context.js';
 import { addProtectedTerms, getLocale, initializeI18n, registerBilingualHtml, setProtectedTerms, translateText } from './i18n.js';
@@ -90,9 +91,6 @@ const AI_CHAT_MAX_OUTPUT_TOKENS = 1800;
 const AI_MAX_TRANSIENT_RETRIES = 2;
 const AI_RETRY_BASE_DELAY_MS = 700;
 const AI_DATASET_OVERVIEW_MAX_COLUMNS = 60;
-const CHATGPT_BASE_URL = 'https://chatgpt.com/';
-// 実測（2026年12月）: ?q= 付きのURLは約5.4万字まで開いて送信され、約7万字以上では白紙になったため余裕をとる
-const CHATGPT_MAX_URL_LENGTH = 48000;
 
 const ANALYSIS_VISUALS = {
     analysis_support: 'image/illustrations/analysis_support.png',
@@ -3244,18 +3242,19 @@ function setupAISupport() {
         });
         observer.observe(analysisContent, { childList: true, subtree: true, characterData: true });
         analysisContent.addEventListener('change', event => {
-            if (event.target.closest?.('.visualization-item-editor')) return;
+            if (event.target.closest?.('.visualization-item-editor, #tm-review')) return;
             markAIResultsStale();
         });
         analysisContent.addEventListener('input', event => {
-            if (event.target.closest?.('.visualization-item-editor')) return;
+            if (event.target.closest?.('.visualization-item-editor, #tm-review')) return;
             markAIResultsStale();
         });
         analysisContent.addEventListener('click', event => {
             const button = event.target.closest?.('button');
             if (!button || button.closest('.visualization-item-editor')) return;
             const label = normalizeText(button.textContent);
-            if (/分析|実行|計算|作成|処理|適用|更新|推定|検定/.test(label)) {
+            if (button.matches('#run-text-btn, #tm-review [data-merge], #tm-review [data-undo], #tm-review [data-force], #tm-review [data-apply-groups]')
+                || /分析|実行|計算|作成|処理|適用|更新|推定|検定/.test(label)) {
                 aiState.pendingAnalysisRun = true;
             }
         });
@@ -3785,12 +3784,6 @@ function describeAIRawDataInclusion(context) {
         : '原データ行は含まれていません。';
 }
 
-function buildChatGPTUrl(prompt) {
-    return `${CHATGPT_BASE_URL}?q=${encodeURIComponent(prompt)}`;
-}
-
-// ChatGPTを新しいタブで開き、依頼文を ?q= で渡す。長すぎる場合はコピーして貼り付けてもらう。
-// window.open はポップアップ制限を避けるため、await より前（クリック直後）に呼ぶ。
 async function openAIContextInChatGPT() {
     if (!currentAnalysisType || !hasAIContextReady()) {
         showError(currentAnalysisType
@@ -3808,20 +3801,10 @@ async function openAIContextInChatGPT() {
         includeAllDatasetColumnsInPreview: false
     });
     const prompt = buildAIInterpretationPrompt(context, { compactJson: true });
-    const url = buildChatGPTUrl(prompt);
-    const fitsInUrl = url.length <= CHATGPT_MAX_URL_LENGTH;
-    const copyResult = fitsInUrl
-        ? null
-        : copyTextToClipboard(prompt).then(() => true, error => {
-            console.error(error);
-            return false;
-        });
-    const chatWindow = window.open(fitsInUrl ? url : CHATGPT_BASE_URL, '_blank');
-    if (chatWindow) chatWindow.opener = null;
-    const copied = copyResult ? await copyResult : false;
+    const { opened, fitsInUrl, copied } = await openChatGPT(prompt);
     const rawLabel = describeAIRawDataInclusion(context);
 
-    if (!chatWindow) {
+    if (!opened) {
         aiAssistStatus.textContent = localizeAIText(
             'ChatGPTを開く操作を行いました。',
             'Requested to open ChatGPT.'
@@ -4734,6 +4717,7 @@ function getAIRelevantColumns(allColumns) {
     const content = document.getElementById('analysis-content');
 
     content?.querySelectorAll('select').forEach(select => {
+        if (select.closest('#tm-review')) return;
         Array.from(select.selectedOptions || []).forEach(option => {
             if (columnSet.has(option.value)) selected.add(option.value);
         });
@@ -5203,6 +5187,7 @@ function extractAnalysisResultText() {
         '.beginner-explanation',
         '.result-beginner-explanation',
         '[data-visualization-controls]',
+        '#tm-review',
         '#kwic-panel',
         '#kwic-content',
         '.kwic-overlay',
@@ -5366,25 +5351,6 @@ function resetAIConversation(message = getAIWelcomeMessage()) {
     if (aiCopyBtn) aiCopyBtn.disabled = true;
     if (aiChatInput) aiChatInput.value = '';
     hideAIContextPreview();
-}
-
-async function copyTextToClipboard(text) {
-    if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        return;
-    }
-
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.left = '-9999px';
-    textarea.style.top = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand('copy');
-    textarea.remove();
-    if (!copied) throw new Error('クリップボードへのコピーが許可されませんでした。');
 }
 
 function renderMarkdown(markdown) {

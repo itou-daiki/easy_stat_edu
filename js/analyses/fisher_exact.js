@@ -6,7 +6,7 @@
  *              R×C分割表: 全観測確率の正確計算（中小規模テーブル対応）
  */
 
-import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
+import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, contingencyHeatmap, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
 
 // ==========================================
 // 数学ユーティリティ
@@ -634,18 +634,12 @@ function generateInterpretation(pValue, cramersV, rowVar, colVar, is2x2, fisherR
 // ==========================================
 
 function plotHeatmap(observed, colKeys, rowKeys, rowVar, colVar) {
-    const data = [{
-        z: observed,
-        x: colKeys,
-        y: rowKeys,
-        type: 'heatmap',
-        colorscale: academicColors.heatmapScale
-    }];
+    const data = [contingencyHeatmap(observed, rowKeys, colKeys)];
 
     const layout = getAcademicLayout({
         title: '',
-        xaxis: { title: colVar },
-        yaxis: { title: '' },
+        xaxis: { title: colVar, type: 'category' },
+        yaxis: { title: '', type: 'category', autorange: 'reversed' },
         margin: { l: 100, b: 150 },
         annotations: []
     });

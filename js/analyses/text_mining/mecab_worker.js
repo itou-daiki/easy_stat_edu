@@ -1,5 +1,5 @@
 import loadMeCab from '../../lib/mecab/lib/libmecab.js';
-import { buildAnalyzedItem } from './helpers.js?v=20261215';
+import { buildAnalyzedItem } from './helpers.js?v=20261215-review';
 
 async function unpack(name) {
     const url = new URL('../../lib/mecab/lib/libmecab.' + name + '.gz', import.meta.url);

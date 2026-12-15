@@ -156,7 +156,7 @@ export async function initTokenizer(statusCallback) {
 // テキスト前処理・計算ロジック
 // ======================================================================
 
-const EDGE_PUNCTUATION = /^[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~、。！？「」『』（）［］【】〈〉《》・…ー〜￥]+|[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~、。！？「」『』（）［］【】〈〉《》・…ー〜￥]+$/g;
+const EDGE_PUNCTUATION = /^[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~、。！？「」『』（）［］【】〈〉《》・…〜￥]+|[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~、。！？「」『』（）［］【】〈〉《》・…〜￥]+$/g;
 const SYMBOLS_ONLY = /^[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~、。！？「」『』（）［］【】〈〉《》・…ー〜￥]+$/;
 const EXCLUDED_MORPH_POS = new Set(['助詞', '助動詞', '記号', 'フィラー', '接続詞']);
 
@@ -431,13 +431,17 @@ export function analyzeDocument(text, tokenizerInstance, options = {}) {
     );
     const analyzed = [];
 
+    let offset = 0;
     splitByForcedTerms(text, options.forceTerms).forEach(part => {
+        const start = offset;
+        offset += part.text.length;
         if (part.forced) {
             const term = normalizeToken(part.text);
             if (term && !customStopWords.has(term)) {
                 analyzed.push({
                     term,
                     surface: part.text,
+                    start,
                     pos: 'noun',
                     rawPos: '強制抽出語',
                     posDetail: '',
@@ -471,6 +475,7 @@ export function analyzeDocument(text, tokenizerInstance, options = {}) {
             analyzed.push({
                 term,
                 surface,
+                start: start + rawToken.start,
                 pos: tokenizerInstance.engine === 'kuromoji' || tokenizerInstance.engine === 'mecab'
                     ? mapPartOfSpeech(rawPos, term, posDetail)
                     : inferPartOfSpeech(term),

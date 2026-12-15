@@ -122,6 +122,8 @@ const ENGLISH_TEXT = new Map([
     ['棒グラフ（平均 ± SE）', 'Bar chart (mean ± SE)'],
     ['箱ひげ図（生データ）', 'Box plot (raw data)'],
     ['サンプル平均', 'Sample mean'],
+    ['測定値', 'Observed value'],
+    ['平均値 ± 標準誤差', 'Mean ± SE'],
     ['今回の結果を簡単に説明すると', 'In plain language'],
     ['結果のポイント、指標の意味と見方、注意点を確認', 'Review the main finding, what each statistic means, and common cautions'],
     ['結果のポイント', 'Main finding'],
@@ -329,6 +331,29 @@ const ENGLISH_TEXT = new Map([
     ,['カテゴリ変数（任意・比較用）:', 'Category variable for comparison (optional):']
     ,['抽出・共起の詳細設定', 'Term extraction and co-occurrence settings']
     ,['日本語の解析方法', 'Japanese tokenizer']
+    ,['候補', 'Suggestion']
+    ,['表記の違い', 'Spelling variant']
+    ,['略称の候補', 'Possible abbreviation']
+    ,['言い換えの候補', 'Possible synonym']
+    ,['まとめた後の表示名', 'Display as']
+    ,['まとめて再集計', 'Merge and recount']
+    ,['別の語として扱う', 'Keep separate']
+    ,['まとめた語', 'Grouped terms']
+    ,['別の語として扱う候補', 'Kept separate']
+    ,['候補に戻す', 'Review again']
+    ,['統合を解除', 'Undo merge']
+    ,['1語として抽出', 'Extract as one term']
+    ,['同義語・表記ゆれの確認', 'Review synonyms and spellings']
+    ,['2語を比較', 'Compare two terms']
+    ,['ChatGPTで候補を探す', 'Get suggestions from ChatGPT']
+    ,['1. ChatGPTに渡す語', '1. Terms to share with ChatGPT']
+    ,['2. ChatGPTの返答', '2. ChatGPT reply']
+    ,['ChatGPTに依頼', 'Ask ChatGPT']
+    ,['依頼文をコピー', 'Copy prompt']
+    ,['候補を確認', 'Review suggestions']
+    ,['原文を比較', 'Compare examples']
+    ,['代表語', 'Display term']
+    ,['選んだ組をまとめて再集計', 'Merge selected groups and recount']
     ,['高速分かち書き', 'Fast segmentation']
     ,['MeCabで基本形と品詞を調べる（初回約14 MB）', 'MeCab dictionary forms and POS (about 14 MB)']
     ,['集計する品詞', 'Parts of speech to include']
@@ -583,6 +608,7 @@ const ENGLISH_TEXT = new Map([
     ,['第二主成分', 'Second principal component']
     ,['観測データ', 'Observations']
     ,['残差プロット (Residuals vs Fitted)', 'Residuals vs fitted values']
+    ,['パス図（|β| ≥ 0.1）', 'Path diagram (|β| ≥ 0.1)']
     ,['予測値 (Fitted values)', 'Fitted values']
     ,['残差 (Residuals)', 'Residuals']
     ,['残差', 'Residual']
@@ -955,6 +981,9 @@ const ENGLISH_PATTERNS = [
     [/^<b>(.+)\s+の推移と傾向<\/b>$/u, '<b>$1 over time and its trend</b>'],
     [/^<b>自己相関関数 \(ACF\)<\/b>\s*-\s*周期性の確認$/u, '<b>Autocorrelation function (ACF)</b> - check for recurring patterns'],
     [/^平均値の比較:\s*(.+)$/u, 'Mean comparison: $1'],
+    [/^1サンプルt検定:\s*(.+)$/u, 'One-sample t test: $1'],
+    [/^1サンプルt検定（分布）:\s*(.+)$/u, 'One-sample distribution: $1'],
+    [/^検定値 μ=(.+)$/u, 'Reference μ=$1'],
     [/^平均値の比較：\s*(.+)\s+by\s+グループ$/u, 'Mean comparison: $1 by group'],
     [/^平均値の棒グラフ:\s*(.+)$/u, 'Mean bar chart: $1'],
     [/^予測確率の分布$/u, 'Predicted probability distribution'],

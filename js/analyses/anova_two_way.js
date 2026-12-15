@@ -308,6 +308,7 @@ export function generateBracketsForGroupedPlot(sigPairs, levels1, levels2, cellS
         // the actual bar centers even when the between-subject factor has 3+ levels.
         shapes.push({
             type: 'line',
+            _comparisonBracket: true,
             x0: bracketStart, y0: bracketY,
             x1: bracketEnd, y1: bracketY,
             xref: 'x',
@@ -316,6 +317,7 @@ export function generateBracketsForGroupedPlot(sigPairs, levels1, levels2, cellS
         });
         shapes.push({
             type: 'line',
+            _comparisonBracket: true,
             x0: bracketStart, y0: bracketY - legHeight,
             x1: bracketStart, y1: bracketY,
             xref: 'x',
@@ -324,6 +326,7 @@ export function generateBracketsForGroupedPlot(sigPairs, levels1, levels2, cellS
         });
         shapes.push({
             type: 'line',
+            _comparisonBracket: true,
             x0: bracketEnd, y0: bracketY - legHeight,
             x1: bracketEnd, y1: bracketY,
             xref: 'x',
@@ -1047,7 +1050,7 @@ function renderTwoWayANOVAVisualization(results) {
 
                 const layout = getAcademicLayout({
                     title: '',
-                    xaxis: { title: res.factor2 },
+                    xaxis: { title: res.factor2, type: 'category' },
                     yaxis: yaxisConfig,
                     legend: { title: { text: res.factor1 } },
                     barmode: 'group',
@@ -1106,13 +1109,14 @@ function renderTwoWayANOVAVisualization(results) {
                 }
                 const boxLayout = getAcademicLayout({
                     title: '',
-                    xaxis: { title: showAxisLabels ? res.factor2 : '' },
+                    xaxis: { title: showAxisLabels ? res.factor2 : '', type: 'category' },
                     yaxis: {
                         title: '',
                         range: [boxRecommendedMinY, boxRecommendedMaxY]
                     },
                     legend: { title: { text: res.factor1 } },
                     boxmode: 'group',
+                    boxgap: 0.2,
                     shapes: boxShapes,
                     annotations: boxAnnotations,
                     margin: { l: 100, b: 100 }

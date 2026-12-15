@@ -23,6 +23,7 @@ import {
 } from './text_mining/visualization.js';
 import { loadScriptOnce, loadStylesheetOnce } from '../resource_loader.js';
 import { getLocale } from '../i18n.js';
+import { createTermReview, highlightTokens } from './text_mining/term_review.js';
 
 const WORD_CLOUD_URL = 'https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js';
 const VIS_NETWORK_STYLE_URL = 'https://unpkg.com/vis-network@9.1.9/styles/vis-network.min.css';
@@ -116,7 +117,7 @@ function analyzeWithMeCab(rows, options, updateStatus, results) {
     const english = getLocale() === 'en';
     updateStatus(english ? 'Loading MeCab dictionary…' : 'MeCab辞書を読み込み中…');
     return new Promise((resolve, reject) => {
-        const worker = new Worker(new URL('./text_mining/mecab_worker.js?v=20261215', import.meta.url), { type: 'module' });
+        const worker = new Worker(new URL('./text_mining/mecab_worker.js?v=20261215-review', import.meta.url), { type: 'module' });
         let timer;
         const finish = items => {
             worker.terminate();
@@ -197,25 +198,6 @@ function formatPValue(value) {
     return value.toFixed(3).replace(/^0/, '');
 }
 
-function highlightKwicText(text, surfaces) {
-    const uniqueSurfaces = [...new Set((surfaces || []).filter(Boolean))]
-        .sort((a, b) => b.length - a.length);
-    if (uniqueSurfaces.length === 0) return escapeHtml(text);
-
-    const escapedPattern = uniqueSurfaces
-        .map(surface => surface.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-        .join('|');
-    const regex = new RegExp(`(${escapedPattern})`, 'giu');
-    return String(text).split(regex).map(part => {
-        const isKeyword = uniqueSurfaces.some(surface =>
-            surface.normalize('NFKC').toLowerCase() === part.normalize('NFKC').toLowerCase()
-        );
-        return isKeyword
-            ? `<mark class="kwic-keyword">${escapeHtml(part)}</mark>`
-            : escapeHtml(part);
-    }).join('');
-}
-
 function openKwicPanel(word, items) {
     const matches = [];
     items.forEach(item => {
@@ -225,7 +207,7 @@ function openKwicPanel(word, items) {
             matches.push({
                 sourceId: item.id,
                 original: sentence.original,
-                surfaces: matchingTokens.map(token => token.surface)
+                tokens: matchingTokens
             });
         });
     });
@@ -245,7 +227,7 @@ function openKwicPanel(word, items) {
             ${matches.slice(0, 200).map(match => `
                 <li class="kwic-item">
                     <span class="kwic-source">文書 ${match.sourceId + 1}</span>
-                    ${highlightKwicText(match.original, match.surfaces)}
+                    <span data-i18n-ignore>${highlightTokens(match.original, match.tokens)}</span>
                 </li>
             `).join('')}
         </ol>
@@ -889,7 +871,7 @@ async function addSuggestedForceTerms(currentData, { auto = false } = {}) {
     }
 }
 
-async function runTextMining(currentData) {
+async function runTextMining(currentData, review, reuse = false) {
     const inputMode = document.querySelector('[data-tm-input-mode].active')?.dataset.tmInputMode || 'column';
     const useDirectInput = inputMode === 'direct';
     const textVar = document.getElementById('text-var')?.value;
@@ -914,7 +896,7 @@ async function runTextMining(currentData) {
     const originalButtonHtml = button.innerHTML;
     if (button.disabled) return;
     button.disabled = true;
-    if (document.getElementById('tm-auto-suggest')?.checked) {
+    if (!reuse && document.getElementById('tm-auto-suggest')?.checked) {
         await addSuggestedForceTerms(currentData, { auto: true });
     }
     if (!button.isConnected) return;
@@ -925,12 +907,13 @@ async function runTextMining(currentData) {
         document.querySelector('#tm-pos-filter input')?.focus();
         return;
     }
+    review.setBusy(true);
     const updateStatus = message => {
         button.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(message)}`;
     };
     const useMeCab = document.getElementById('tm-engine').value === 'mecab';
     const cancel = document.getElementById('tm-cancel');
-    cancel.hidden = !useMeCab;
+    cancel.hidden = !useMeCab || reuse;
     const resultsArea = document.getElementById('analysis-results');
     resultsArea.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
     resultsArea.style.display = 'block';
@@ -975,31 +958,36 @@ async function runTextMining(currentData) {
             ? {label: 'MeCab / IPADIC', hasMorphology: true}
             : getTokenizerInfo();
 
-        const rawItems = useDirectInput
-            ? directDocuments.map((text, index) => ({
-                text,
-                id: index,
-                category: null
-            }))
-            : (currentData || []).map((row, index) => ({
-                text: row[textVar] == null ? '' : String(row[textVar]).trim(),
-                id: index,
-                category: categoryVar ? row[categoryVar] : null
-            })).filter(item => item.text.length > 0);
-        if (rawItems.length === 0) throw new Error('有効なテキストデータがありません');
+        if (!reuse) {
+            const rawItems = useDirectInput
+                ? directDocuments.map((text, index) => ({
+                    text,
+                    id: index,
+                    category: null
+                }))
+                : (currentData || []).map((row, index) => ({
+                    text: row[textVar] == null ? '' : String(row[textVar]).trim(),
+                    id: index,
+                    category: categoryVar ? row[categoryVar] : null
+                })).filter(item => item.text.length > 0);
+            if (rawItems.length === 0) throw new Error('有効なテキストデータがありません');
 
-        updateStatus('テキストを解析中... 0%');
-        const extractionOptions = {
-            forceTerms: settings.forceTerms,
-            stopWords: settings.stopWords,
-            mergeCompounds: settings.mergeCompounds,
-            pos: settings.pos
-        };
-        const items = useMeCab
-            ? await analyzeWithMeCab(rawItems, extractionOptions, updateStatus, resultsArea)
-            : await analyzeItemsInChunks(rawItems, getTokenizer(), extractionOptions, updateStatus);
-        cancel.hidden = true;
-        if (!items.length || !overallContainer.isConnected) return;
+            updateStatus('テキストを解析中... 0%');
+            const extractionOptions = {
+                forceTerms: settings.forceTerms,
+                stopWords: settings.stopWords,
+                mergeCompounds: settings.mergeCompounds,
+                pos: settings.pos
+            };
+            const extracted = useMeCab
+                ? await analyzeWithMeCab(rawItems, extractionOptions, updateStatus, resultsArea)
+                : await analyzeItemsInChunks(rawItems, getTokenizer(), extractionOptions, updateStatus);
+            cancel.hidden = true;
+            if (!extracted.length || !overallContainer.isConnected) return;
+            review.use(extracted, settings);
+        }
+        if (reuse) review.refresh();
+        const items = review.items();
         const posByWord = buildPartOfSpeechLookup(items);
         const globalMetrics = computeTermMetrics(items.map(item => item.terms));
         document.dispatchEvent(new CustomEvent('easystat:protect-user-terms', {
@@ -1012,6 +1000,7 @@ async function runTextMining(currentData) {
                 <h4>全体分析</h4>
                 <span>N=${items.length}</span>
             </div>
+            ${review.applied()}
         `;
         await analyzeAndRender(items, overallContainer, 'overall', {
             settings,
@@ -1119,6 +1108,7 @@ async function runTextMining(currentData) {
         resultsArea.replaceChildren(message);
     } finally {
         cancel.hidden = true;
+        review.setBusy(false);
         button.innerHTML = originalButtonHtml;
         button.disabled = false;
     }
@@ -1295,6 +1285,10 @@ export function render(container, currentData, characteristics) {
 
                 <div id="run-text-btn-container"></div>
                 <button type="button" id="tm-cancel" class="btn-demo" hidden>読み込みを中止</button>
+                <details id="tm-review" hidden>
+                    <summary></summary>
+                    <fieldset></fieldset>
+                </details>
             </section>
 
             <div id="tm-data-overview" class="info-sections" style="margin-bottom:2rem;"></div>
@@ -1316,10 +1310,19 @@ export function render(container, currentData, characteristics) {
         multiple: false,
         placeholder: '選択なし（全体分析のみ）'
     });
+    const reviewPanel = document.getElementById('tm-review');
+    const review = createTermReview(reviewPanel, forcedTerm => {
+        if (forcedTerm) {
+            const field = document.getElementById('tm-force-terms');
+            field.value = [...parseTermList(field.value), forcedTerm].join('\n');
+        }
+        runTextMining(data, review, !forcedTerm);
+        reviewPanel.querySelector('summary').focus({ preventScroll: true });
+    });
     createAnalysisButton(
         'run-text-btn-container',
         '分析を実行',
-        () => runTextMining(data),
+        () => runTextMining(data, review),
         { id: 'run-text-btn' }
     );
 
@@ -1330,11 +1333,19 @@ export function render(container, currentData, characteristics) {
     const directInput = document.getElementById('tm-direct-text');
     const directStatus = document.getElementById('tm-direct-text-status');
     const inputModeButtons = [...document.querySelectorAll('[data-tm-input-mode]')];
-    document.getElementById('tm-cancel').onclick = () => {
+    const resetMining = () => {
+        review.reset();
         results.__stopMining?.();
+        results.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
         results.replaceChildren();
         results.style.display = 'none';
     };
+    document.getElementById('tm-cancel').onclick = resetMining;
+    document.getElementById('text-var')?.addEventListener('change', resetMining);
+    document.getElementById('category-var')?.addEventListener('change', resetMining);
+    directInput.addEventListener('input', resetMining);
+    container.querySelectorAll('#tm-stop-words, #tm-force-terms, #tm-pos-filter input, #tm-merge-compounds, #tm-auto-suggest')
+        .forEach(control => control.addEventListener('input', resetMining));
 
     const updateDirectStatus = () => {
         const documents = String(directInput?.value || '')
@@ -1355,10 +1366,7 @@ export function render(container, currentData, characteristics) {
         columnInputPanel.hidden = mode !== 'column';
         directInputPanel.hidden = mode !== 'direct';
         dataOverview.hidden = mode !== 'column' || data.length === 0;
-        results.__stopMining?.();
-        results.style.display = 'none';
-        results.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
-        results.innerHTML = '';
+        resetMining();
         if (mode === 'direct') directInput.focus();
     };
 
@@ -1378,13 +1386,13 @@ export function render(container, currentData, characteristics) {
             autoSuggestState.added.clear();
             document.getElementById('tm-suggest-status').textContent = '';
         }
-        results.__stopMining?.();
-        results.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
-        results.replaceChildren();
-        results.style.display = 'none';
+        resetMining();
     });
     document.getElementById('tm-suggest-force-terms')
-        ?.addEventListener('click', () => addSuggestedForceTerms(data));
+        ?.addEventListener('click', () => {
+            resetMining();
+            addSuggestedForceTerms(data);
+        });
     const networkFilterMode = document.getElementById('tm-network-filter-mode');
     const jaccardThresholdSetting = document.getElementById('tm-jaccard-threshold-setting');
     const updateNetworkFilterSettings = () => {

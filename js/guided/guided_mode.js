@@ -14,9 +14,8 @@ import { analysisTypeFor, buildPreset, renderDecisionPanel, runGuidedPreset } fr
 import { groupLevels, groupWarnings, pairedScaleWarning, profileColumns, suggestDesign } from './column_profile.js';
 import { createSafeDataPreview, detectSensitiveColumns, getAvailableEasyStatFeatures, redactSensitiveText } from '../ai_support.js';
 import { getResearchPurpose } from '../ai_research_context.js';
+import { openChatGPT } from '../chatgpt_handoff.js';
 
-const CHATGPT_BASE_URL = 'https://chatgpt.com/';
-const CHATGPT_MAX_URL_LENGTH = 48000;
 const GUIDED_PREVIEW_ROWS = 5;
 const GUIDED_MAX_COLUMNS = 40;
 
@@ -644,16 +643,9 @@ async function askChatGPTAboutDataset() {
     }
     const includeRows = panel.querySelector('#guided-include-rows')?.checked === true;
     const prompt = buildDatasetDiscoveryPrompt(includeRows);
-    const url = `${CHATGPT_BASE_URL}?q=${encodeURIComponent(prompt)}`;
-    const fitsInUrl = url.length <= CHATGPT_MAX_URL_LENGTH;
-    const copyPromise = fitsInUrl
-        ? null
-        : navigator.clipboard?.writeText(prompt).then(() => true, () => false);
-    const chatWindow = window.open(fitsInUrl ? url : CHATGPT_BASE_URL, '_blank');
-    if (chatWindow) chatWindow.opener = null;
-    const copied = copyPromise ? await copyPromise : false;
+    const { opened, fitsInUrl, copied } = await openChatGPT(prompt);
 
-    if (!chatWindow) {
+    if (!opened) {
         state.aiStatus = pick(
             'ChatGPTを開く操作を行いました。タブが開かない場合はブラウザのポップアップ許可を確認してください。',
             'Requested to open ChatGPT. If a new tab did not open, allow pop-ups for this site.'

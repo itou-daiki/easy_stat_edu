@@ -57,6 +57,10 @@ export function plotScree(eigenvalues) {
         y: eigenvalues,
         type: 'bar',
         name: '固有値',
+        texttemplate: '%{y:.3f}',
+        textposition: 'outside',
+        textangle: 0,
+        textfont: { size: 11 },
         marker: { color: academicColors.barFill }
     };
 
@@ -71,8 +75,9 @@ export function plotScree(eigenvalues) {
     };
 
     const layout = getAcademicLayout({
-        title: 'スクリープロット（固有値の推移）',
-        yaxis: { title: '固有値' },
+        title: 'スクリープロット',
+        yaxis: { title: '固有値', range: [0, Math.max(...eigenvalues, 1) * 1.18] },
+        margin: { t: 50, l: 58, b: 50, r: 16 },
         showlegend: false
     });
 

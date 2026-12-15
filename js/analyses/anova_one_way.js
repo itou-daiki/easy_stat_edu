@@ -288,7 +288,7 @@ function displayANOVAInterpretation(results, factorVar, testType, targetContaine
     contentContainer.innerHTML = interpretationHtml;
 }
 
-function displayANOVAVisualization(results, testType) {
+function displayANOVAVisualization(results, testType, factorVar) {
     const container = document.getElementById('visualization-section');
     container.innerHTML = `
         <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
@@ -365,7 +365,7 @@ function displayANOVAVisualization(results, testType) {
 
         const plotAnnotations = [...(res.plotAnnotations || [])]; // Start with existing annotations (brackets)
         const tategakiTitle = getTategakiAnnotation(res.varName);
-        const graphTitleText = `平均値の比較：${res.varName} by グループ`;
+        const graphTitleText = `平均値の比較: ${res.varName}`;
         const bottomTitle = getBottomTitleAnnotation(graphTitleText);
 
         if (tategakiTitle) plotAnnotations.push(tategakiTitle);
@@ -373,7 +373,7 @@ function displayANOVAVisualization(results, testType) {
 
         const layout = getAcademicLayout({
             title: '', // Disable default title
-            xaxis: { title: 'Group' },
+            xaxis: { title: factorVar, type: 'category' },
             yaxis: { title: '' }, // Disable standard title
             shapes: [],
             annotations: plotAnnotations,
@@ -421,7 +421,7 @@ function displayANOVAVisualization(results, testType) {
             })),
             { showLegend: false }
         );
-        const boxGraphTitleText = `分布の比較：${res.varName} by グループ`;
+        const boxGraphTitleText = `分布の比較: ${res.varName}`;
         const boxTategakiTitle = getTategakiAnnotation(res.varName);
         const boxBottomTitle = getBottomTitleAnnotation(boxGraphTitleText);
         const boxAnnotations = [];
@@ -429,9 +429,9 @@ function displayANOVAVisualization(results, testType) {
         if (showBottomTitle && boxBottomTitle) boxAnnotations.push(boxBottomTitle);
         const boxLayout = getAcademicLayout({
             title: '',
-            xaxis: { title: showAxisLabels ? 'Group' : '' },
+            xaxis: { title: showAxisLabels ? factorVar : '', type: 'category' },
             yaxis: { title: '' },
-            boxmode: 'group',
+            boxmode: 'overlay',
             shapes: [],
             annotations: boxAnnotations,
             margin: { t: 60, l: 100, b: 100 }
@@ -459,7 +459,7 @@ function displayANOVAVisualization(results, testType) {
                     data: [trace],
                     layout,
                     config: barConfig,
-                    labels: { title: graphTitleText, x: 'Group', y: res.varName }
+                    labels: { title: graphTitleText, x: factorVar, y: res.varName }
                 },
                 {
                     key: 'box',
@@ -467,7 +467,7 @@ function displayANOVAVisualization(results, testType) {
                     data: boxView.traces,
                     layout: boxLayout,
                     config: boxConfig,
-                    labels: { title: boxGraphTitleText, x: 'Group', y: res.varName }
+                    labels: { title: boxGraphTitleText, x: factorVar, y: res.varName }
                 }
             ]
         });
@@ -494,7 +494,7 @@ function displayANOVAVisualization(results, testType) {
                 }
 
                 Plotly.relayout(plotDiv, {
-                    'xaxis.title.text': showAxis ? 'Group' : '',
+                    'xaxis.title.text': showAxis ? factorVar : '',
                     annotations: newAnnotations
                 });
             }
@@ -724,7 +724,7 @@ function runOneWayIndependentANOVA(currentData) {
     displayANOVAInterpretation(testResults, factorVar, 'independent');
 
     // 5. Visualization (Detailed tables + plots)
-    displayANOVAVisualization(testResults, 'independent');
+    displayANOVAVisualization(testResults, 'independent', factorVar);
 
     document.getElementById('analysis-results').style.display = 'block';
 }
@@ -1064,7 +1064,7 @@ function runOneWayRepeatedANOVA(currentData) {
         const layout = getAcademicLayout({
             title: `平均値の比較 (Set ${setIndex + 1})`,
             xaxis: { title: '条件' },
-            yaxis: { title: '平均値 (+SEM)' },
+            yaxis: { title: '平均値 ± 標準誤差' },
             margin: { t: 60, l: 60, b: 60, r: 20 },
             annotations: []
         });
@@ -1103,7 +1103,7 @@ function runOneWayRepeatedANOVA(currentData) {
             title: boxTitle,
             xaxis: { title: '条件' },
             yaxis: { title: '測定値' },
-            boxmode: 'group',
+            boxmode: 'overlay',
             margin: { t: 60, l: 60, b: 60, r: 20 },
             annotations: [],
             shapes: []
@@ -1134,7 +1134,7 @@ function runOneWayRepeatedANOVA(currentData) {
                     labels: {
                         title: `平均値の比較 (Set ${setIndex + 1})`,
                         x: '条件',
-                        y: '平均値 (+SEM)'
+                        y: '平均値 ± 標準誤差'
                     }
                 },
                 {

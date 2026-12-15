@@ -571,7 +571,7 @@ function plotPredictedProbabilitiesMulti(y, predictions, label0, label1) {
     const layout = getAcademicLayout({
         title: '',
         yaxis: { title: '予測確率 P(Y=1)', range: [-0.05, 1.05] },
-        showlegend: true,
+        showlegend: false,
         margin: { l: 60, b: 60, r: 20, t: 40 },
         annotations: []
     });
@@ -597,13 +597,14 @@ function plotConfusionMatrixHeatmap(cm, label0, label1) {
         showscale: false,
         text: text,
         texttemplate: '%{text}',
+        textfont: { size: 18, color: '#103d21' },
         hoverinfo: 'none'
     };
 
     const layout = getAcademicLayout({
         title: '',
-        xaxis: { title: '予測値', side: 'bottom' },
-        yaxis: { title: '実測値', autorange: 'reversed' },
+        xaxis: { title: '予測値', type: 'category', side: 'bottom', automargin: true },
+        yaxis: { title: '実測値', type: 'category', autorange: 'reversed', automargin: true },
         margin: { l: 80, b: 80, r: 20, t: 40 },
         annotations: []
     });
@@ -611,19 +612,6 @@ function plotConfusionMatrixHeatmap(cm, label0, label1) {
     const titleControl = document.getElementById('show-graph-title');
     if (titleControl?.checked ?? true) {
         layout.title = { text: '混同行列ヒートマップ', font: { size: 14 } };
-    }
-
-    // Add value annotations
-    for (let i = 0; i < 2; i++) {
-        for (let j = 0; j < 2; j++) {
-            layout.annotations.push({
-                x: [label0, label1][j],
-                y: [label0, label1][i],
-                text: String(z[i][j]),
-                showarrow: false,
-                font: { size: 20, color: z[i][j] > 0 ? '#166534' : '#64748b' }
-            });
-        }
     }
 
     Plotly.newPlot('logistic-confusion-plot', [trace], layout, createPlotlyConfig('混同行列', ['予測値', '実測値']));

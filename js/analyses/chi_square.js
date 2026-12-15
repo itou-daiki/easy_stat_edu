@@ -4,7 +4,7 @@
  * @description クロス集計表を用いた変数間の関連性検定
  */
 
-import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
+import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, contingencyHeatmap, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
 
 /**
  * カイ二乗検定を実行
@@ -347,18 +347,12 @@ function displayChiSquareResult(chi2, df, p, v, rowKeys, colKeys, observed, expe
 }
 
 function plotHeatmap(observed, colKeys, rowKeys, rowVar, colVar) {
-    const data = [{
-        z: observed,
-        x: colKeys,
-        y: rowKeys,
-        type: 'heatmap',
-        colorscale: academicColors.heatmapScale
-    }];
+    const data = [contingencyHeatmap(observed, rowKeys, colKeys)];
 
     const layout = getAcademicLayout({
         title: '',
-        xaxis: { title: colVar },
-        yaxis: { title: '' },
+        xaxis: { title: colVar, type: 'category' },
+        yaxis: { title: '', type: 'category', autorange: 'reversed' },
         margin: { l: 100, b: 150 },
         annotations: []
     });

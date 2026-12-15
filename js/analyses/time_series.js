@@ -218,7 +218,9 @@ function renderTimeSeriesPlot(t, y, sma, window, label) {
     };
 
     const layout = getAcademicLayout({
-        title: { text: `<b>${label} の推移と傾向</b>`, font: { size: 18 } },
+        title: { text: `<b>${label} の推移と傾向</b>`, font: { size: 18 }, pad: { b: 46 } },
+        legend: { orientation: 'h', x: 0.5, xanchor: 'center', y: 1.02, yanchor: 'bottom', font: { size: 11 } },
+        margin: { t: 88, l: 65, b: 68, r: 18 },
         xaxis: { title: '時間 / 順序' },
         yaxis: { title: label }
     });
@@ -236,14 +238,20 @@ function renderACFPlot(acf, maxLag, n) {
         x: lags,
         y: acf,
         type: 'bar',
+        texttemplate: '%{y:.2f}',
+        textangle: -90,
+        textposition: 'outside',
+        textfont: { size: 10 },
         marker: { color: academicColors.barFill, line: { color: academicColors.barLine, width: 1 } },
         name: '自己相関'
     };
 
     const layout = getAcademicLayout({
-        title: { text: '<b>自己相関関数 (ACF)</b> - 周期性の確認', font: { size: 18 } },
+        title: { text: '自己相関関数 (ACF)', font: { size: 17 } },
         xaxis: { title: 'ラグ (Lag)' },
-        yaxis: { title: '自己相関係数', range: [-1.1, 1.1] },
+        yaxis: { title: '自己相関係数', range: [-1.36, 1.36] },
+        uniformtext: { minsize: 9, mode: 'show' },
+        margin: { t: 50, l: 60, b: 65, r: 16 },
         shapes: [
             // Zero line
             { type: 'line', x0: 0, x1: maxLag, y0: 0, y1: 0, line: { color: 'black', width: 1 } },

@@ -1,202 +1,73 @@
 // ==========================================
 // クロス集計 (Cross Tabulation)
 // ==========================================
-import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, getAcademicLayout, academicColors, buildContingencyTable as buildSharedContingencyTable } from '../utils.js';
+import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, getAcademicLayout, buildContingencyTable, contingencyHeatmap, escapeHtml } from '../utils.js';
+import { translateText } from '../i18n.js';
 
 // ==========================================
 // Core Calculation
 // ==========================================
 
-function buildCrossTable(data, rowVar, colVar) {
-    const {
-        rowKeys,
-        colKeys,
-        observed,
-        rowTotals: rowTotalValues,
-        colTotals: colTotalValues,
-        total,
-        excludedRows
-    } = buildSharedContingencyTable(data, rowVar, colVar);
-    const counts = {};
-    rowKeys.forEach((rk, rowIndex) => {
-        counts[rk] = {};
-        colKeys.forEach((ck, colIndex) => {
-            counts[rk][ck] = observed[rowIndex][colIndex];
-        });
-    });
+const modeLabels = { count: '度数', 'row-pct': '行%', 'col-pct': '列%', 'total-pct': '全体%' };
 
-    const rowTotals = {};
-    rowKeys.forEach((rk, index) => {
-        rowTotals[rk] = rowTotalValues[index];
-    });
-    const colTotals = {};
-    colKeys.forEach((ck, index) => {
-        colTotals[ck] = colTotalValues[index];
-    });
-
-    return { counts, rowKeys, colKeys, rowTotals, colTotals, N: total, excludedRows };
+function crossDisplay(table, mode) {
+    const { observed, rowKeys, colKeys, rowTotals, colTotals, total, rowVar, colVar } = table;
+    const value = (n, row, col) => {
+        if (mode === 'count') return n;
+        const base = mode === 'row-pct' ? row : mode === 'col-pct' ? col : total;
+        return base ? 100 * n / base : 0;
+    };
+    const format = n => mode === 'count' ? String(n) : n.toFixed(1) + '%';
+    const z = observed.map((row, i) => row.map((n, j) => value(n, rowTotals[i], colTotals[j])));
+    const sum = translateText('合計');
+    const label = translateText(modeLabels[mode]);
+    const rows = [
+        [`${rowVar} ＼ ${colVar} (${label})`, ...colKeys, sum],
+        ...z.map((row, i) => [rowKeys[i], ...row.map(format), format(value(rowTotals[i], rowTotals[i], total))]),
+        [sum, ...colTotals.map(n => format(value(n, total, n))), format(value(total, total, total))]
+    ];
+    return { rows, z, label };
 }
 
-// ==========================================
-// Table Rendering
-// ==========================================
-
-function renderTable(tableData, mode) {
-    const { counts, rowKeys, colKeys, rowTotals, colTotals, N, rowVar, colVar } = tableData;
-
-    const formatCell = (count, rowKey, colKey) => {
-        switch (mode) {
-            case 'row-pct':
-                const rTotal = rowTotals[rowKey];
-                return rTotal > 0 ? (count / rTotal * 100).toFixed(1) + '%' : '0.0%';
-            case 'col-pct':
-                const cTotal = colTotals[colKey];
-                return cTotal > 0 ? (count / cTotal * 100).toFixed(1) + '%' : '0.0%';
-            case 'total-pct':
-                return N > 0 ? (count / N * 100).toFixed(1) + '%' : '0.0%';
-            default: // count
-                return String(count);
-        }
-    };
-
-    const formatTotal = (total, grandTotal) => {
-        switch (mode) {
-            case 'row-pct':
-                return '100.0%';
-            case 'col-pct':
-                return grandTotal > 0 ? (total / grandTotal * 100).toFixed(1) + '%' : '0.0%';
-            case 'total-pct':
-                return grandTotal > 0 ? (total / grandTotal * 100).toFixed(1) + '%' : '0.0%';
-            default:
-                return String(total);
-        }
-    };
-
-    const formatColTotal = (total) => {
-        switch (mode) {
-            case 'col-pct':
-                return '100.0%';
-            case 'row-pct':
-            case 'total-pct':
-                return N > 0 ? (total / N * 100).toFixed(1) + '%' : '0.0%';
-            default:
-                return String(total);
-        }
-    };
-
-    let html = `
-        <div class="table-container" style="overflow-x: auto;">
-            <table class="table" style="border-collapse: collapse; width: 100%;">
-                <thead>
-                    <tr style="border-top: 2px solid #333; border-bottom: 2px solid #333;">
-                        <th style="padding: 0.5rem; font-weight: bold; color: #495057;">${rowVar} ＼ ${colVar}</th>
-    `;
-
-    colKeys.forEach(ck => {
-        html += `<th style="text-align: center; padding: 0.5rem;">${ck}</th>`;
-    });
-    html += `<th style="text-align: center; padding: 0.5rem; border-left: 2px solid #333; font-weight: bold;">合計</th></tr></thead><tbody>`;
-
-    rowKeys.forEach(rk => {
-        html += `<tr style="border-bottom: 1px solid #eee;">`;
-        html += `<td style="font-weight: bold; padding: 0.5rem; color: #333;">${rk}</td>`;
-        colKeys.forEach(ck => {
-            const count = counts[rk][ck];
-            const maxInRow = Math.max(...colKeys.map(c => counts[rk][c]));
-            const isMax = count === maxInRow && count > 0;
-            html += `<td style="text-align: center; padding: 0.5rem;${isMax ? ' font-weight: bold; color: #059669;' : ''}">${formatCell(count, rk, ck)}</td>`;
-        });
-        html += `<td style="text-align: center; padding: 0.5rem; border-left: 2px solid #333; font-weight: bold;">${formatTotal(rowTotals[rk], N)}</td>`;
-        html += `</tr>`;
-    });
-
-    // Total row
-    html += `<tr style="border-top: 2px solid #333;">`;
-    html += `<td style="font-weight: bold; padding: 0.5rem;">合計</td>`;
-    colKeys.forEach(ck => {
-        html += `<td style="text-align: center; padding: 0.5rem; font-weight: bold;">${formatColTotal(colTotals[ck])}</td>`;
-    });
-    html += `<td style="text-align: center; padding: 0.5rem; border-left: 2px solid #333; font-weight: bold;">${mode === 'count' ? N : '100.0%'}</td>`;
-    html += `</tr></tbody></table></div>`;
-
-    return html;
+function renderTable({ rows, z }) {
+    const headers = rows[0].map(cell => `<th>${escapeHtml(cell)}</th>`).join('');
+    const body = rows.slice(1).map((row, i) => {
+        const highest = z[i]?.reduce((max, n) => Math.max(max, n), 0);
+        return `<tr>${row.map((cell, j) => {
+            const highlight = highest > 0 && z[i][j - 1] === highest;
+            return j === 0 ? `<th scope="row">${escapeHtml(cell)}</th>`
+                : `<td${highlight ? ' class="row-maximum"' : ''}>${escapeHtml(cell)}</td>`;
+        }).join('')}</tr>`;
+    }).join('');
+    return `<div class="table-container" style="overflow-x: auto;">
+        <table class="table crosstab-values"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table>
+    </div>`;
 }
 
-// ==========================================
-// CSV Download
-// ==========================================
-
-function downloadCSV(tableData) {
-    const { counts, rowKeys, colKeys, rowTotals, colTotals, N, rowVar, colVar } = tableData;
-
-    let csv = `${rowVar}\\${colVar}`;
-    colKeys.forEach(ck => { csv += `,${ck}`; });
-    csv += ',合計\n';
-
-    rowKeys.forEach(rk => {
-        csv += rk;
-        colKeys.forEach(ck => { csv += `,${counts[rk][ck]}`; });
-        csv += `,${rowTotals[rk]}\n`;
-    });
-
-    csv += '合計';
-    colKeys.forEach(ck => { csv += `,${colTotals[ck]}`; });
-    csv += `,${N}\n`;
-
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+function downloadCSV(rows, filename) {
+    // Preserve commas, quotes and line breaks. Category names are text, never spreadsheet formulas.
+    const safeRows = rows.map(row => row.map(cell =>
+        typeof cell === 'string' && /^\s*[=+@-]/.test(cell) ? "'" + cell : cell));
+    const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(safeRows));
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cross_tabulation_${rowVar}_${colVar}.csv`;
+    a.download = filename + '.csv';
     a.click();
     URL.revokeObjectURL(url);
 }
 
-// ==========================================
-// Visualization
-// ==========================================
-
-function plotHeatmap(tableData) {
-    const { counts, rowKeys, colKeys, rowVar, colVar } = tableData;
-
-    const z = rowKeys.map(rk => colKeys.map(ck => counts[rk][ck]));
-
-    const annotations = [];
-    rowKeys.forEach((rk, i) => {
-        colKeys.forEach((ck, j) => {
-            annotations.push({
-                x: ck, y: rk,
-                text: `<b>${counts[rk][ck]}</b>`,
-                showarrow: false,
-                font: { size: 16, color: '#333' }
-            });
-        });
-    });
-
-    const trace = {
-        z: z, x: colKeys, y: rowKeys,
-        type: 'heatmap',
-        colorscale: academicColors.heatmapScale,
-        showscale: true,
-        colorbar: { title: '度数' },
-        hovertemplate: `${rowVar}: %{y}<br>${colVar}: %{x}<br>度数: %{z}<extra></extra>`
-    };
-
+function plotHeatmap({ rowKeys, colKeys, rowVar, colVar }, { z, label }, mode) {
+    const trace = contingencyHeatmap(z, rowKeys, colKeys, modeLabels[mode], mode !== 'count');
     const layout = getAcademicLayout({
-        title: { text: `${rowVar} × ${colVar}`, font: { size: 14 } },
-        xaxis: { title: colVar, side: 'bottom' },
-        yaxis: { title: rowVar, autorange: 'reversed' },
-        margin: { l: 100, b: 80, r: 80, t: 50 },
-        annotations: annotations
+        title: { text: `${rowVar} × ${colVar} (${label})`, font: { size: 14 } },
+        xaxis: { title: colVar, type: 'category' },
+        yaxis: { title: rowVar, type: 'category', autorange: 'reversed' },
+        margin: { l: 66, b: 68, r: 36, t: 50 }
     });
-
-    Plotly.newPlot('crosstab-heatmap', [trace], layout, createPlotlyConfig('クロス集計', [rowVar, colVar]));
+    Plotly.newPlot('crosstab-heatmap', [trace], layout, createPlotlyConfig('クロス集計', [rowVar, colVar, label]));
 }
-
-// ==========================================
-// Main Analysis
-// ==========================================
-
 function runCrossTabulation(currentData) {
     const rowVar = document.getElementById('crosstab-row-var').value;
     const colVar = document.getElementById('crosstab-col-var').value;
@@ -204,8 +75,8 @@ function runCrossTabulation(currentData) {
     if (!rowVar || !colVar) { alert('行変数と列変数を選択してください'); return; }
     if (rowVar === colVar) { alert('異なる変数を選択してください'); return; }
 
-    const table = buildCrossTable(currentData, rowVar, colVar);
-    if (table.N === 0 || table.rowKeys.length === 0 || table.colKeys.length === 0) {
+    const table = buildContingencyTable(currentData, rowVar, colVar);
+    if (table.total === 0 || table.rowKeys.length === 0 || table.colKeys.length === 0) {
         alert('2変数の両方に値がある行がありません。欠損値を確認してください。');
         return;
     }
@@ -216,10 +87,11 @@ function runCrossTabulation(currentData) {
     let currentMode = 'count';
 
     const renderAll = () => {
+        const display = crossDisplay(tableData, currentMode);
         container.innerHTML = `
             <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
                 <h4 style="color: #1e90ff; margin-bottom: 1rem; font-weight: bold;">
-                    <i class="fas fa-th"></i> クロス集計表: ${rowVar} × ${colVar}
+                    <i class="fas fa-th"></i> クロス集計表: ${escapeHtml(rowVar)} × ${escapeHtml(colVar)}
                 </h4>
 
                 <div style="margin-bottom: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
@@ -233,11 +105,11 @@ function runCrossTabulation(currentData) {
                 </div>
 
                 <div id="crosstab-table-container">
-                    ${renderTable(tableData, currentMode)}
+                    ${renderTable(display)}
                 </div>
 
                 <p style="color: #6b7280; margin-top: 0.5rem; font-size: 0.85rem;">
-                    <em>N</em>=${table.N}　行: ${table.rowKeys.length}カテゴリ　列: ${table.colKeys.length}カテゴリ
+                    <em>N</em>=${table.total}　行: ${table.rowKeys.length}カテゴリ　列: ${table.colKeys.length}カテゴリ
                     ${table.excludedRows > 0 ? `　欠損により除外: ${table.excludedRows}行` : ''}
                 </p>
 
@@ -255,10 +127,12 @@ function runCrossTabulation(currentData) {
         });
 
         // Download
-        document.getElementById('crosstab-download-btn').addEventListener('click', () => downloadCSV(tableData));
+        document.getElementById('crosstab-download-btn').addEventListener('click', () => {
+            downloadCSV(display.rows, `cross_tabulation_${rowVar}_${colVar}_${currentMode}`);
+        });
 
         // Heatmap
-        plotHeatmap(tableData);
+        plotHeatmap(tableData, display, currentMode);
     };
 
     renderAll();
