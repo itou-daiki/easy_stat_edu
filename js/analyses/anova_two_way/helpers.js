@@ -2,6 +2,8 @@
  * @fileoverview 二元配置分散分析のヘルパー関数
  * @module anova_two_way/helpers
  */
+import { comparisonBrackets } from '../../utils/comparison_brackets.js';
+import { getSignificanceSymbol } from '../constants.js';
 
 /**
  * データから指定変数のユニークなレベルを取得
@@ -131,80 +133,40 @@ export function performSimpleMainEffectTests(validData, factor1, factor2, depVar
  * @param {Array} levels1 - 凡例のレベル
  * @param {Array} levels2 - X軸のレベル
  * @param {Object} cellStats - セル統計量
- * @returns {{shapes: Object[], annotations: Object[]}} Plotly用のshapesとannotations
+ * @param {Object} options - 箱ひげ図では生データの範囲を使い、0を基準にしない
+ * @returns {{shapes: Object[], annotations: Object[], recommendedMinY: number, recommendedMaxY: number}}
  */
-export function generateBracketsForGroupedPlot(sigPairs, levels1, levels2, cellStats) {
-    const shapes = [];
-    const annotations = [];
-
-    const maxValsAtX = levels2.map(l2 => {
-        const means = levels1.map(l1 => cellStats[l1][l2].mean);
-        const ses = levels1.map(l1 => {
-            const s = cellStats[l1][l2];
-            return s.n > 0 ? s.std / Math.sqrt(s.n) : 0;
-        });
-        return Math.max(...means.map((m, i) => m + ses[i]));
-    });
-
-    const stackHeight = [];
-
-    sigPairs.forEach(pair => {
-        const xIdx = pair.xIndex;
-        const currentMaxY = maxValsAtX[xIdx];
-
-        if (!stackHeight[xIdx]) stackHeight[xIdx] = 0;
-        stackHeight[xIdx]++;
-
-        const yOffset = currentMaxY * 0.1 + (stackHeight[xIdx] * currentMaxY * 0.15);
-        const bracketY = currentMaxY + yOffset;
-        const legHeight = currentMaxY * 0.05;
-
-        let text;
-        if (pair.p < 0.01) text = 'p < 0.01 **';
-        else if (pair.p < 0.05) text = 'p < 0.05 *';
-        else text = 'p < 0.1 †';
-
-        const xCenter = xIdx;
-        const halfWidth = 0.2;
-
-        shapes.push({
-            type: 'line',
-            x0: xCenter - halfWidth, y0: bracketY,
-            x1: xCenter + halfWidth, y1: bracketY,
-            line: { color: 'black', width: 2 }
-        });
-
-        shapes.push({
-            type: 'line',
-            x0: xCenter - halfWidth, y0: bracketY - legHeight,
-            x1: xCenter - halfWidth, y1: bracketY,
-            line: { color: 'black', width: 2 }
-        });
-        shapes.push({
-            type: 'line',
-            x0: xCenter + halfWidth, y0: bracketY - legHeight,
-            x1: xCenter + halfWidth, y1: bracketY,
-            line: { color: 'black', width: 2 }
-        });
-
-        annotations.push({
-            x: xCenter,
-            y: bracketY + legHeight,
-            text: text,
-            showarrow: false,
-            font: { size: 14, color: 'black', weight: 'bold' },
-            _annotationType: 'bracket'
-        });
-    });
-
-    // Calculate recommended max Y for yaxis range
-    let recommendedMaxY = Math.max(...maxValsAtX);
-    annotations.forEach(a => {
-        if (a._annotationType === 'bracket' && a.y > recommendedMaxY) {
-            recommendedMaxY = a.y;
+export function generateBracketsForGroupedPlot(sigPairs, levels1, levels2, cellStats, options = {}) {
+    const useRawValues = options.useRawValues === true;
+    let minimum = Infinity;
+    let maximum = -Infinity;
+    for (const level1 of levels1) {
+        for (const level2 of levels2) {
+            const cell = cellStats[level1][level2];
+            if (useRawValues && cell.values?.length) {
+                for (const value of cell.values) {
+                    if (!Number.isFinite(value)) continue;
+                    minimum = Math.min(minimum, value);
+                    maximum = Math.max(maximum, value);
+                }
+            } else {
+                const error = cell.n > 1 ? cell.std / Math.sqrt(cell.n) : 0;
+                minimum = Math.min(minimum, cell.mean - error);
+                maximum = Math.max(maximum, cell.mean + error);
+            }
         }
-    });
-    recommendedMaxY *= 1.1; // Add 10% buffer
+    }
 
-    return { shapes, annotations, recommendedMaxY };
+    // With a 20% gap, Plotly places all series within the middle 80% of a category.
+    const position = (index, group) => {
+        const series = levels1.findIndex(level => String(level) === String(group));
+        if (!Number.isInteger(index) || index < 0 || index >= levels2.length || series < 0) return;
+        return index - 0.4 + (series + 0.5) * 0.8 / levels1.length;
+    };
+    const comparisons = sigPairs.map(pair => ({
+        x1: position(pair.xIndex, pair.g1),
+        x2: position(pair.xIndex, pair.g2),
+        text: getSignificanceSymbol(pair.p)
+    }));
+    return comparisonBrackets(comparisons, minimum, maximum, options);
 }

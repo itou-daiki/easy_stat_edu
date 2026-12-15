@@ -409,7 +409,7 @@ export function renderTwoWayANOVAVisualization(results) {
                     });
                 });
 
-                const { shapes, annotations, recommendedMaxY } = generateBracketsForGroupedPlot(res.sigPairs || [], res.levels1, res.levels2, res.cellStats);
+                const { shapes, annotations, recommendedMinY, recommendedMaxY } = generateBracketsForGroupedPlot(res.sigPairs || [], res.levels1, res.levels2, res.cellStats);
 
                 const tategakiTitle = getTategakiAnnotation(res.depVar);
                 if (tategakiTitle) {
@@ -423,13 +423,13 @@ export function renderTwoWayANOVAVisualization(results) {
                 }
 
                 const yaxisConfig = { title: '', rangemode: 'tozero' };
-                if (recommendedMaxY) {
-                    yaxisConfig.range = [0, recommendedMaxY];
+                if (Number.isFinite(recommendedMaxY)) {
+                    yaxisConfig.range = [recommendedMinY, recommendedMaxY];
                 }
 
                 const layout = {
                     title: '',
-                    xaxis: { title: res.factor2 },
+                    xaxis: { title: res.factor2, type: 'category' },
                     yaxis: yaxisConfig,
                     legend: { title: { text: res.factor1 } },
                     barmode: 'group',

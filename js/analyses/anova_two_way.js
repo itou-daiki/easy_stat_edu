@@ -1,4 +1,6 @@
-import { renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, generateAPATableHtml, createPairSelector, createMultiPairSelector, addSignificanceBrackets, getAcademicLayout, academicColors, createBoxPlotView, registerPlotlyViewOptions, bilingualHtml } from '../utils.js';
+import { renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, generateAPATableHtml, createPairSelector, createMultiPairSelector, getAcademicLayout, academicColors, createBoxPlotView, registerPlotlyViewOptions, bilingualHtml } from '../utils.js';
+import { generateBracketsForGroupedPlot } from './anova_two_way/helpers.js';
+export { generateBracketsForGroupedPlot };
 import { calculateTukeyP, performHolmCorrection } from '../utils/stat_distributions.js';
 // import { jStat } from 'jstat'; // Use global jStat
 
@@ -226,142 +228,6 @@ function runWelchTTest(vals1, vals2) {
     return { t, df, p };
 }
 
-export function generateBracketsForGroupedPlot(sigPairs, levels1, levels2, cellStats, options = {}) {
-    const shapes = [];
-    const annotations = [];
-
-    const useRawValues = options.useRawValues === true;
-    const baselineZero = options.baselineZero !== false;
-    const getCellUpper = cell => {
-        if (useRawValues && Array.isArray(cell.values) && cell.values.length) {
-            return Math.max(...cell.values.map(Number).filter(Number.isFinite));
-        }
-        return cell.mean + (cell.n > 0 ? cell.std / Math.sqrt(cell.n) : 0);
-    };
-    const getCellLower = cell => {
-        if (useRawValues && Array.isArray(cell.values) && cell.values.length) {
-            return Math.min(...cell.values.map(Number).filter(Number.isFinite));
-        }
-        return cell.mean - (cell.n > 0 ? cell.std / Math.sqrt(cell.n) : 0);
-    };
-
-    // Error bars or raw observations define a stable scale for every category.
-    const maxValsAtX = levels2.map(l2 => {
-        return Math.max(...levels1.map(l1 => getCellUpper(cellStats[l1][l2])));
-    });
-    const minValsAtX = levels2.map(l2 => {
-        return Math.min(...levels1.map(l1 => getCellLower(cellStats[l1][l2])));
-    });
-    const dataMinimum = baselineZero
-        ? Math.min(0, ...minValsAtX)
-        : Math.min(...minValsAtX);
-    const dataMaximum = baselineZero
-        ? Math.max(0, ...maxValsAtX)
-        : Math.max(...maxValsAtX);
-    const magnitude = Math.max(Math.abs(dataMinimum), Math.abs(dataMaximum), 1);
-    const dataRange = Math.max(dataMaximum - dataMinimum, magnitude * 0.1);
-    const groupBandWidth = 0.8 / Math.max(levels1.length, 1);
-    const getGroupOffset = groupIndex => (
-        -0.4 + groupBandWidth * (groupIndex + 0.5)
-    );
-
-    const stackHeight = [];
-
-    sigPairs.forEach(pair => {
-        const xIdx = pair.xIndex;
-        const group1Index = levels1.findIndex(level => String(level) === String(pair.g1));
-        const group2Index = levels1.findIndex(level => String(level) === String(pair.g2));
-        if (
-            !Number.isInteger(xIdx)
-            || xIdx < 0
-            || xIdx >= levels2.length
-            || group1Index < 0
-            || group2Index < 0
-            || group1Index === group2Index
-        ) {
-            return;
-        }
-        const currentMaxY = baselineZero
-            ? Math.max(0, maxValsAtX[xIdx])
-            : maxValsAtX[xIdx];
-
-        if (!stackHeight[xIdx]) stackHeight[xIdx] = 0;
-        stackHeight[xIdx]++;
-
-        const yOffset = dataRange * (0.06 + stackHeight[xIdx] * 0.1);
-        const bracketY = currentMaxY + yOffset;
-        const legHeight = dataRange * 0.03;
-
-        // Simplify significance text
-        let text;
-        if (pair.p < 0.01) text = '**';
-        else if (pair.p < 0.05) text = '*';
-        else text = '†';
-
-        const x1 = xIdx + getGroupOffset(group1Index);
-        const x2 = xIdx + getGroupOffset(group2Index);
-        const bracketStart = Math.min(x1, x2);
-        const bracketEnd = Math.max(x1, x2);
-        const xCenter = (bracketStart + bracketEnd) / 2;
-
-        // Match Plotly's default grouped-bar band (0.8) so each pair connects
-        // the actual bar centers even when the between-subject factor has 3+ levels.
-        shapes.push({
-            type: 'line',
-            _comparisonBracket: true,
-            x0: bracketStart, y0: bracketY,
-            x1: bracketEnd, y1: bracketY,
-            xref: 'x',
-            yref: 'y',
-            line: { color: 'black', width: 2 }
-        });
-        shapes.push({
-            type: 'line',
-            _comparisonBracket: true,
-            x0: bracketStart, y0: bracketY - legHeight,
-            x1: bracketStart, y1: bracketY,
-            xref: 'x',
-            yref: 'y',
-            line: { color: 'black', width: 2 }
-        });
-        shapes.push({
-            type: 'line',
-            _comparisonBracket: true,
-            x0: bracketEnd, y0: bracketY - legHeight,
-            x1: bracketEnd, y1: bracketY,
-            xref: 'x',
-            yref: 'y',
-            line: { color: 'black', width: 2 }
-        });
-
-        annotations.push({
-            x: xCenter,
-            y: bracketY + legHeight,
-            text: text,
-            showarrow: false,
-            font: { size: 14, color: 'black', weight: 'bold' },
-            xref: 'x',
-            yref: 'y',
-            xanchor: 'center',
-            yanchor: 'bottom',
-            _annotationType: 'bracket'
-        });
-    });
-
-    // Calculate recommended max Y for yaxis range
-    let recommendedMaxY = dataMaximum;
-    annotations.forEach(a => {
-        if (a._annotationType === 'bracket' && a.y > recommendedMaxY) {
-            recommendedMaxY = a.y;
-        }
-    });
-    recommendedMaxY += dataRange * 0.12;
-    const recommendedMinY = baselineZero
-        ? (dataMinimum < 0 ? dataMinimum - dataRange * 0.06 : 0)
-        : dataMinimum - dataRange * 0.08;
-
-    return { shapes, annotations, recommendedMaxY, recommendedMinY };
-}
 
 // ======================================================================
 // Main Analysis Function
@@ -1044,7 +910,7 @@ function renderTwoWayANOVAVisualization(results) {
                 }
 
                 const yaxisConfig = { title: '', rangemode: 'tozero' };
-                if (recommendedMaxY) {
+                if (Number.isFinite(recommendedMaxY)) {
                     yaxisConfig.range = [recommendedMinY, recommendedMaxY];
                 }
 

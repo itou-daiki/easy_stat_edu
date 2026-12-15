@@ -4,6 +4,7 @@
 import { MultiSelect } from './components/MultiSelect.js';
 import { getSignificanceSymbol } from './analyses/constants.js';
 import { performHolmCorrection } from './utils/stat_distributions.js';
+import { comparisonBrackets, comparisonSpace } from './utils/comparison_brackets.js';
 import { bilingualHtml, getLocale, getSourceText, translateText } from './i18n.js';
 
 export { bilingualHtml, getSignificanceSymbol };
@@ -1512,45 +1513,7 @@ export function registerPlotlyViewOptions(target, options) {
     return true;
 }
 
-function getTraceYBounds(data) {
-    let minimum = Infinity;
-    let maximum = -Infinity;
-
-    (Array.isArray(data) ? data : []).forEach(trace => {
-        const values = Array.isArray(trace?.y) ? trace.y : [];
-        const errors = Array.isArray(trace?.error_y?.array) ? trace.error_y.array : [];
-        const errorsMinus = Array.isArray(trace?.error_y?.arrayminus)
-            ? trace.error_y.arrayminus
-            : errors;
-
-        values.forEach((value, index) => {
-            const numeric = Number(value);
-            if (!Number.isFinite(numeric)) return;
-            const errorPlus = Number(errors[index]);
-            const errorMinus = Number(errorsMinus[index]);
-            minimum = Math.min(
-                minimum,
-                numeric - (Number.isFinite(errorMinus) ? Math.abs(errorMinus) : 0)
-            );
-            maximum = Math.max(
-                maximum,
-                numeric + (Number.isFinite(errorPlus) ? Math.abs(errorPlus) : 0)
-            );
-        });
-
-        if (trace?.type === 'bar') {
-            minimum = Math.min(minimum, 0);
-            maximum = Math.max(maximum, 0);
-        }
-    });
-
-    return {
-        minimum: Number.isFinite(minimum) ? minimum : null,
-        maximum: Number.isFinite(maximum) ? maximum : null
-    };
-}
-
-function ensurePlotlyAnnotationSpace(layout, data) {
+function ensurePlotlyAnnotationSpace(layout) {
     const nextLayout = layout || {};
     const annotations = Array.isArray(nextLayout.annotations) ? nextLayout.annotations : [];
     const hasBottomTitle = annotations.some(annotation =>
@@ -1570,48 +1533,20 @@ function ensurePlotlyAnnotationSpace(layout, data) {
         }
     }
 
-    const bracketYValues = annotations
-        .filter(annotation =>
-            annotation?._annotationType === 'bracket'
-            && annotation.visible !== false
-            && (!annotation.yref || annotation.yref === 'y')
-        )
-        .map(annotation => Number(annotation.y))
-        .filter(Number.isFinite);
-    if (bracketYValues.length === 0) return nextLayout;
-
-    const dataBounds = getTraceYBounds(data);
-    const bracketMaximum = Math.max(...bracketYValues);
-    const referenceMinimum = dataBounds.minimum ?? Math.min(0, bracketMaximum);
-    const referenceMaximum = Math.max(dataBounds.maximum ?? bracketMaximum, bracketMaximum);
-    const magnitude = Math.max(
-        Math.abs(referenceMinimum),
-        Math.abs(referenceMaximum),
-        Number.EPSILON
-    );
-    const dataSpan = Math.max(referenceMaximum - referenceMinimum, magnitude * 0.1);
-    const recommendedMaximum = bracketMaximum + dataSpan * 0.12;
-    const existingRange = Array.isArray(nextLayout.yaxis?.range)
-        ? nextLayout.yaxis.range.map(Number)
-        : null;
-    const existingMinimum = existingRange && Number.isFinite(existingRange[0])
-        ? existingRange[0]
-        : (referenceMinimum >= 0
-            ? 0
-            : referenceMinimum - dataSpan * 0.08);
-    const existingMaximum = existingRange && Number.isFinite(existingRange[1])
-        ? existingRange[1]
-        : referenceMaximum;
-
-    nextLayout.yaxis = {
-        ...(nextLayout.yaxis || {}),
-        autorange: false,
-        range: [existingMinimum, Math.max(existingMaximum, recommendedMaximum)]
-    };
-    nextLayout._recommendedMaxY = Math.max(
-        Number(nextLayout._recommendedMaxY) || -Infinity,
-        recommendedMaximum
-    );
+    // Reserve space on the first paint, before the figure editor is attached.
+    const space = comparisonSpace(annotations);
+    if (space && nextLayout.yaxis?.range) {
+        const margins = (nextLayout.margin?.t ?? 100) + (nextLayout.margin?.b ?? 80);
+        const height = Math.max(nextLayout.height || 450, margins + space.minimumHeight);
+        const minimum = nextLayout._recommendedMinY ?? nextLayout.yaxis.range[0];
+        const maximum = space.maximumFor(minimum, height - margins);
+        // Plotly mutates the live layout. Keep the registered bar/box template
+        // independent so returning to automatic limits restores the data bounds.
+        return {
+            ...nextLayout, height, _recommendedMinY: minimum, _recommendedMaxY: maximum,
+            yaxis: { ...nextLayout.yaxis, autorange: false, range: [minimum, maximum] }
+        };
+    }
     return nextLayout;
 }
 
@@ -1624,7 +1559,7 @@ function installPlotlySpecCapture() {
             ? document.getElementById(graphDiv)
             : graphDiv;
         const normalizedData = ensureAccessiblePlotlyStyles(data);
-        const normalizedLayout = ensurePlotlyAnnotationSpace(layout || {}, normalizedData);
+        const normalizedLayout = ensurePlotlyAnnotationSpace(layout || {});
         const spec = { data: normalizedData, layout: normalizedLayout, config };
         const existingState = target ? plotEditorStates.get(target) : null;
         const reapplyEditorState = Boolean(existingState && !existingState.isEditorRedraw);
@@ -2835,7 +2770,7 @@ function parseAxisRangeValue(value, type) {
     };
 }
 
-function appendPlotlyAxisRangeUpdates(update, controls) {
+function appendPlotlyAxisRangeUpdates(update, controls, comparison) {
     if (!controls) return;
 
     controls.rows.forEach(row => {
@@ -2844,6 +2779,22 @@ function appendPlotlyAxisRangeUpdates(update, controls) {
         row.minimumInput.disabled = row.autoCheckbox.checked;
         row.maximumInput.disabled = row.autoCheckbox.checked;
 
+        const brackets = key === 'yaxis' && comparison;
+        if (brackets) {
+            const { space, height, minimum } = brackets;
+            const maximum = space.maximumFor(minimum, height);
+            descriptor.managedAutoRange = [minimum, maximum];
+            descriptor.recommendedMaximum = maximum;
+            descriptor.autoMode = false;
+            if (row.autoCheckbox.checked) {
+                row.minimumInput.value = formatPlotlyRangeNumber(minimum);
+                row.maximumInput.value = formatPlotlyRangeNumber(maximum);
+            }
+            // A new size or view can invalidate the previous limits. Keep the
+            // whole comparison visible while the user edits an invalid range.
+            update['yaxis.range'] = descriptor.managedAutoRange.slice();
+            update['yaxis.autorange'] = false;
+        }
         if (row.autoCheckbox.checked) {
             setAxisRangeError(row);
             update[`${key}.range`] = descriptor.managedAutoRange
@@ -2868,14 +2819,26 @@ function appendPlotlyAxisRangeUpdates(update, controls) {
             setAxisRangeError(row, '最大値は最小値より大きくしてください。');
             return;
         }
+        if (brackets && minimum.comparable >= brackets.space.anchor) {
+            setAxisRangeError(row, getLocale() === 'en'
+                ? 'Lower the minimum so the compared groups are visible.'
+                : '比較する群が見えるように、最小値を下げてください。');
+            return;
+        }
+        const required = brackets
+            ? brackets.space.maximumFor(minimum.comparable, brackets.height)
+            : descriptor.recommendedMaximum;
         if (
-            descriptor.recommendedMaximum !== null
+            required !== null
             && descriptor.type !== 'date'
-            && maximum.comparable < descriptor.recommendedMaximum
+            && maximum.comparable < required
         ) {
+            const limit = formatPlotlyRangeNumber(required);
             setAxisRangeError(
                 row,
-                `ブラケットと注釈を表示するため、最大値は${formatPlotlyRangeNumber(descriptor.recommendedMaximum)}以上にしてください。`
+                getLocale() === 'en'
+                    ? `Set the maximum to at least ${limit} to fit the comparison brackets and symbols.`
+                    : `ブラケットと注釈を表示するため、最大値は${limit}以上にしてください。`
             );
             return;
         }
@@ -3044,7 +3007,10 @@ function positionBottomTitleAnnotations(annotations, dimensions, layout, bottomM
         // 割合で決まる距離と最低距離の大きいほうで置き直す
         const baseY = Number(annotation._baseY ?? annotation.y);
         if (annotation.yref === 'paper' && Number.isFinite(baseY) && baseY < 0) {
-            const offset = Math.max(BOTTOM_TITLE_MIN_OFFSET, Math.round(-baseY * paperHeight));
+            const lines = String(annotation.text || '').split('<br>').length;
+            const titleHeight = Math.ceil((annotation.font?.size || 16) * 1.25 * lines);
+            const offset = Math.max(BOTTOM_TITLE_MIN_OFFSET,
+                Math.min(bottom - titleHeight - 12, Math.round(-baseY * paperHeight)));
             positioned._baseY = baseY;
             positioned.y = 0;
             positioned.yanchor = 'top';
@@ -3227,7 +3193,64 @@ function applyPlotlyTraceDataLabels(plot, snapshots, visible) {
     });
 }
 
-function applyPlotEditorState(state) {
+function updateComparisonHeightNote(state) {
+    if (!state.heightNote || state.heightNote.hidden) return;
+    const height = state.target.dataset.visualHeight;
+    state.heightNote.textContent = getLocale() === 'en'
+        ? `Height adjusted to ${height} px to keep comparison symbols separate.`
+        : `比較線と記号が重ならないように、高さを${height}pxに調整しました。`;
+}
+
+function fitComparisonSpace(state, dimensions, update, annotations, extraMargin) {
+    const space = comparisonSpace(annotations);
+    if (state.heightNote) state.heightNote.hidden = true;
+    if (!space) return null;
+    const margins = state.originalMargins;
+    const marginHeight = (update['margin.t'] ?? margins.t) + (update['margin.b'] ?? margins.b) + extraMargin;
+    const requested = dimensions.height;
+    dimensions.height = Math.max(requested, marginHeight + space.minimumHeight);
+    if (!state.heightNote) {
+        state.heightNote = document.createElement('small');
+        state.heightNote.setAttribute('role', 'status');
+        state.sizeControls.heightInput.closest('fieldset').append(state.heightNote);
+    }
+    state.heightNote.hidden = dimensions.height === requested;
+    return {
+        space,
+        minimum: state.target.layout._recommendedMinY,
+        height: dimensions.height - marginHeight
+    };
+}
+
+function comparisonVisibility(plot, annotations, visible) {
+    return {
+        annotations: annotations.map(a => a?._annotationType === 'bracket' ? { ...a, visible } : a),
+        shapes: (plot.layout.shapes || []).map(s => s._comparisonBracket ? { ...s, visible } : s)
+    };
+}
+
+// Modebar and drag zoom bypass the figure editor. Do not leave a symbol on
+// screen when its endpoints or the other comparisons have been cropped away.
+function handleComparisonZoom(state, change) {
+    const plot = state.target;
+    if (change.shapes || !Object.keys(change).some(key => /^[xy]axis\.(range|autorange)/.test(key))) return;
+    const labels = plot.layout.annotations || [];
+    const space = comparisonSpace(labels);
+    if (!space || plot.data.some(trace => trace.visible === 'legendonly')) return;
+    if (change['yaxis.autorange'] || change['xaxis.autorange']) {
+        applyPlotEditorState(state);
+        return;
+    }
+    const { xaxis, yaxis } = plot._fullLayout;
+    const [left, right] = xaxis.range;
+    const [low, high] = yaxis.range;
+    const visible = low < space.anchor && high >= space.maximumFor(low, yaxis._length)
+        && plot.layout.shapes.every(s => !s._comparisonBracket || (s.x0 > left && s.x1 < right));
+    if (visible === (getTypedAnnotation(plot.layout, 'bracket').visible !== false)) return;
+    window.Plotly.relayout(plot, comparisonVisibility(plot, labels, visible));
+}
+
+function applyPlotEditorState(state, extraMargin = 0) {
     const plot = state.target;
     if (!plot?.isConnected || !window.Plotly) return;
 
@@ -3237,10 +3260,6 @@ function applyPlotEditorState(state) {
         state.sizeControls,
         state.sizeDefaults
     );
-    applyVisualizationBox(plot, dimensions);
-    update.width = dimensions.width;
-    update.height = dimensions.height;
-    updatePlotlyExportDimensions(state, dimensions);
     let annotations = Array.isArray(plot.layout?.annotations)
         ? plot.layout.annotations
         : (Array.isArray(state.plotSpec?.layout?.annotations)
@@ -3250,8 +3269,10 @@ function applyPlotEditorState(state) {
     if (annotations.some(ann => ann?._annotationType === 'bracket')) {
         // Hiding a series shifts grouped bars and boxes. Full-set comparisons no longer align.
         const visible = !plot.data.some(trace => trace.visible === 'legendonly');
-        annotations = annotations.map(ann => ann?._annotationType === 'bracket' ? { ...ann, visible } : ann);
-        update.shapes = (plot.layout.shapes || []).map(shape => shape._comparisonBracket ? { ...shape, visible } : shape);
+        const comparison = comparisonVisibility(plot, annotations, visible);
+        annotations = comparison.annotations;
+        update.shapes = comparison.shapes;
+        update['xaxis.autorange'] = true;
         annotationsChanged = true;
     }
     const compact = dimensions.width < 500;
@@ -3298,12 +3319,6 @@ function applyPlotEditorState(state) {
                 Math.round(dimensions.height * 0.22)
             )
             : state.defaultBottomMargin;
-        annotations = positionBottomTitleAnnotations(
-            annotations,
-            dimensions,
-            { margin: margins },
-            update['margin.b']
-        );
         annotationsChanged = true;
     } else {
         const font = plot._fullLayout?.title?.font;
@@ -3360,8 +3375,20 @@ function applyPlotEditorState(state) {
         }
         applyPlotlyTraceDataLabels(plot, state.dataLabelSnapshots, showLabels);
     }
+    const comparison = fitComparisonSpace(state, dimensions, update, annotations, extraMargin);
+    if (state.titleSource === 'annotation') {
+        annotations = positionBottomTitleAnnotations(annotations, dimensions, { margin: margins }, update['margin.b']);
+    }
+    applyVisualizationBox(plot, dimensions);
+    updateComparisonHeightNote(state);
+    update.width = dimensions.width;
+    update.height = dimensions.height;
+    updatePlotlyExportDimensions(state, dimensions);
     updatePlotAccessibility(state);
-    appendPlotlyAxisRangeUpdates(update, state.axisRangeControls);
+    appendPlotlyAxisRangeUpdates(update, state.axisRangeControls, comparison);
+    if (comparison) {
+        plot.layout._recommendedMaxY = comparison.space.maximumFor(comparison.minimum, comparison.height);
+    }
     if (annotationsChanged) update.annotations = annotations;
 
     try {
@@ -3372,7 +3399,15 @@ function applyPlotEditorState(state) {
             }
             if (relayoutResult?.then) {
                 relayoutResult.then(
-                    () => resizePlotlyTarget(plot),
+                    () => {
+                        // Plotly can reserve more room for wrapped legends or tick labels.
+                        const actual = plot._fullLayout?._size?.h;
+                        if (comparison && !extraMargin && actual && actual < comparison.height - 1) {
+                            applyPlotEditorState(state, Math.ceil(comparison.height - actual));
+                        } else {
+                            resizePlotlyTarget(plot);
+                        }
+                    },
                     () => {}
                 );
             } else {
@@ -3472,10 +3507,7 @@ async function switchPlotlyView(state, requestedKey) {
     state.viewControl.select.disabled = true;
 
     const data = clonePlotlyViewValue(nextView.data);
-    const layout = ensurePlotlyAnnotationSpace(
-        clonePlotlyViewValue(nextView.layout),
-        data
-    );
+    const layout = ensurePlotlyAnnotationSpace(clonePlotlyViewValue(nextView.layout));
     const config = clonePlotlyViewValue(nextView.config);
     const nextSpec = { data, layout, config };
 
@@ -3821,6 +3853,9 @@ function enhancePlotlyFigure(plot, root, installation) {
     plotEditorStates.set(plot, state);
     const viewRegistration = plotViewRegistrations.get(plot);
     if (viewRegistration) attachPlotlyViewControls(state, viewRegistration);
+    if (getTypedAnnotation(layout, 'bracket')) {
+        plot.on?.('plotly_relayout', change => handleComparisonZoom(state, change));
+    }
     plot.on?.('plotly_restyle', ([changes]) => {
         if (!Object.hasOwn(changes, 'visible')) return;
         if (plot.data.some(trace => trace.type === 'box') || getTypedAnnotation(plot.layout, 'bracket')) apply();
@@ -3831,6 +3866,7 @@ function enhancePlotlyFigure(plot, root, installation) {
             return;
         }
         updatePlotAccessibility(state);
+        updateComparisonHeightNote(state);
     };
     installation.localeCallbacks.add(updateAccessibilityLocale);
     apply();
@@ -4354,150 +4390,32 @@ export function createVisualizationControls(container) {
  * @param {Object} options - yMin and baselineZero options for the visible range.
  */
 export function addSignificanceBrackets(layout, pairs, xMap, yMax, yRange, options = {}) {
+    // Group IDs such as 10 and 20 are category names, not coordinates.
+    if (Array.isArray(xMap)) layout.xaxis = { ...layout.xaxis, type: 'category' };
     if (!pairs || pairs.length === 0) return;
 
-    const significantPairs = pairs
-        .filter(p => p.significance && p.significance !== 'n.s.')
-        .map(pair => ({
-            ...pair,
-            x1: Array.isArray(xMap) ? xMap.indexOf(pair.g1) : xMap[pair.g1],
-            x2: Array.isArray(xMap) ? xMap.indexOf(pair.g2) : xMap[pair.g2]
-        }))
-        .filter(pair => (
-            Number.isFinite(pair.x1)
-            && Number.isFinite(pair.x2)
-            && pair.x1 !== pair.x2
-        ));
-    if (significantPairs.length === 0) return;
-
-    // Sort pairs by span (distance between groups) ascending
-    // This ensures smaller brackets are drawn first (lower), and larger ones stack above.
-    significantPairs.sort((a, b) => {
-        const spanA = Math.abs(a.x1 - a.x2);
-        const spanB = Math.abs(b.x1 - b.x2);
-        return spanA - spanB;
+    const position = group => {
+        if (!Array.isArray(xMap)) return xMap[group];
+        const index = xMap.indexOf(group);
+        return index < 0 ? undefined : index;
+    };
+    const comparisons = pairs.map(pair => ({
+        x1: position(pair.g1), x2: position(pair.g2), text: pair.significance
+    }));
+    const lower = Number.isFinite(options.yMin) ? options.yMin : Math.min(0, yMax - yRange);
+    const result = comparisonBrackets(comparisons, lower, yMax, {
+        baselineZero: options.baselineZero !== false, range: yRange
     });
-
-    // Initialize shapes and annotations if not present
-    if (!layout.shapes) layout.shapes = [];
-    if (!layout.annotations) layout.annotations = [];
-
-    // Configuration for spacing
-    const numericMax = Number(yMax);
-    const numericMin = Number(options.yMin);
-    const lowerDataBound = Number.isFinite(numericMin)
-        ? numericMin
-        : Math.min(0, Number.isFinite(numericMax) ? numericMax : 0);
-    const upperDataBound = options.baselineZero !== false
-        ? Math.max(0, Number.isFinite(numericMax) ? numericMax : 0)
-        : (Number.isFinite(numericMax) ? numericMax : 0);
-    const magnitude = Math.max(
-        Math.abs(lowerDataBound),
-        Math.abs(upperDataBound),
-        1
-    );
-    const scaleRange = Number.isFinite(Number(yRange)) && Number(yRange) > 0
-        ? Number(yRange)
-        : magnitude * 0.1;
-    const bracketHeight = scaleRange * 0.03;
-    const textOffset = scaleRange * 0.02;
-    const stackStep = scaleRange * 0.08;
-
-    // Track the "skyline" (current max height) for each x-position
-    // Assuming x-coordinates are integers 0, 1, 2... for groups
-    const numGroups = Array.isArray(xMap) ? xMap.length : Object.keys(xMap).length;
-    const columnHeights = new Array(numGroups).fill(upperDataBound);
-
-    // Track max occupied height for layout range update
-    let maxOccupiedY = upperDataBound;
-
-    significantPairs.forEach(pair => {
-        const { x1, x2 } = pair;
-        const start = Math.min(x1, x2);
-        const end = Math.max(x1, x2);
-
-        // Find the current max height in the span [start, end]
-        let currentLevelHeight = -Infinity;
-        for (let i = start; i <= end; i++) {
-            if (columnHeights[i] > currentLevelHeight) {
-                currentLevelHeight = columnHeights[i];
-            }
-        }
-
-        // Determine drawing position (add step)
-        const drawY = (
-            Number.isFinite(currentLevelHeight)
-                ? currentLevelHeight
-                : maxOccupiedY
-        ) + stackStep;
-        const textY = drawY + textOffset;
-
-        // Draw bracket line (path)
-        // M x1,y L x1,y+h L x2,y+h L x2,y
-        const path = `M ${x1},${drawY - bracketHeight} L ${x1},${drawY} L ${x2},${drawY} L ${x2},${drawY - bracketHeight}`;
-
-        layout.shapes.push({
-            type: 'path',
-            _comparisonBracket: true,
-            path: path,
-            line: { color: 'black', width: 1.5 },
-            xref: 'x',
-            yref: 'y'
-        });
-
-        // Add annotation
-        // Use <sup> to simulate superscript for dagger if needed, though simple text usually works better in Plotly
-        // Converting special dagger to HTML entity or unicode usually standardizes display
-        const text = pair.significance.replace('†', '†'); // Keep unicode or use HTML if supported by config
-
-        layout.annotations.push({
-            x: (x1 + x2) / 2,
-            y: textY,
-            text: text,
-            showarrow: false,
-            font: { size: 14, color: 'black' },
-            xref: 'x',
-            yref: 'y',
-            xanchor: 'center',
-            yanchor: 'bottom',
-            _annotationType: 'bracket'
-        });
-
-        // Update column heights for the spanned range
-        // The text occupies some space, so we reserve up to textY + limits
-        const nextBaseline = textY + (scaleRange * 0.02);
-        for (let i = start; i <= end; i++) {
-            columnHeights[i] = nextBaseline;
-        }
-
-        if (nextBaseline > maxOccupiedY) {
-            maxOccupiedY = nextBaseline;
-        }
-    });
-
-    // Update layout yaxis range to accommodate brackets and annotation text.
-    // Plotly auto-range includes shapes (data coords) but NOT annotations.
-    // We must explicitly set the range to ensure bracket text is visible.
-    // 有意差の記号（**・†）が枠の上端に近づきすぎないよう、少し余裕を持たせる
-    const recommendedMaxY = maxOccupiedY + (scaleRange * 0.18);
-    const paddedMinimum = options.baselineZero !== false
-        ? (
-            lowerDataBound < 0
-                ? lowerDataBound - (scaleRange * 0.06)
-                : 0
-        )
-        : lowerDataBound - (scaleRange * 0.08);
-
-    layout.yaxis = layout.yaxis || {};
-    if (!Array.isArray(layout.yaxis.range)) {
-        layout.yaxis.range = [paddedMinimum, recommendedMaxY];
-    } else {
-        layout.yaxis.range[0] = Math.min(layout.yaxis.range[0], paddedMinimum);
-        layout.yaxis.range[1] = Math.max(layout.yaxis.range[1], recommendedMaxY);
-    }
-
-    layout._recommendedMaxY = recommendedMaxY;
-    layout._recommendedMinY = paddedMinimum;
+    if (!result.annotations.length) return;
+    (layout.shapes ??= []).push(...result.shapes);
+    (layout.annotations ??= []).push(...result.annotations);
+    const [min, max] = layout.yaxis?.range || [Infinity, -Infinity];
+    layout._recommendedMinY = Math.min(min, result.recommendedMinY);
+    layout._recommendedMaxY = Math.max(max, result.recommendedMaxY);
+    layout.yaxis = {
+        ...layout.yaxis, autorange: false,
+        range: [layout._recommendedMinY, layout._recommendedMaxY]
+    };
 }
 
 
