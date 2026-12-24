@@ -138,7 +138,19 @@ export function getTermExplanations(purpose) {
     };
     if (purpose === 'proportion') return [expected];
     if (purpose === 'predict') return [residual, normal];
-    if (purpose === 'compare' || purpose === 'relation') return [normal, normalityTest];
+    if (purpose === 'compare') return [normal, normalityTest];
+    if (purpose === 'relation') return [
+        {
+            term: pick('直線的な関係', 'Linear relationship'),
+            text: pick('散布図の点が、右上がりか右下がりの直線の近くに並ぶ関係です。',
+                'The points in the scatterplot tend to follow a straight line up or down.')
+        },
+        {
+            term: pick('単調な関係', 'Monotone relationship'),
+            text: pick('一方が大きくなるほど、もう一方も大きくなるか、小さくなる傾向です。曲がっていても、途中で向きが変わらなければ含みます。',
+                'As one value increases, the other tends to increase or decrease. The trend can bend as long as it does not reverse direction.')
+        }
+    ];
     return [];
 }
 
@@ -204,15 +216,15 @@ export function getMethodCopy(methodKey) {
         pearson: {
             name: pick('ピアソンの相関係数', 'Pearson correlation'),
             reason: pick(
-                '2つの数値がどちらも「正規分布とみなせる」ので、「ピアソンの相関係数」を使います。',
-                'Both variables look normally distributed, so Pearson correlation is used.'
+                '値どうしの直線的な関係を測るために、ピアソンの相関係数を使います。散布図で、点の並びが曲がっていないか、外れ値に左右されていないかを確認しましょう。',
+                'Pearson correlation measures a linear relationship between values. Check the scatterplot for bends and influential outliers.'
             )
         },
         spearman: {
             name: pick('スピアマンの順位相関係数', 'Spearman rank correlation'),
             reason: pick(
-                '「正規分布とはいえない」数値があるので、順位を使う「スピアマンの順位相関係数」を使います。外れ値の影響を受けにくい方法です。',
-                'At least one variable is not normally distributed, so Spearman rank correlation is used. It is less affected by outliers.'
+                '一方が増えると他方も増える、または減るという単調な関係を測るために、各列の順位を使います。散布図で、途中で増減の向きが変わっていないかを確認しましょう。',
+                'Spearman correlation uses ranks to measure a monotone relationship. Check the scatterplot to see whether the trend changes direction.'
             )
         },
         chi_square: {
@@ -293,7 +305,7 @@ export function getErrorMessage(code) {
         too_few_categories: pick('それぞれの列に2種類以上の値が必要です。', 'Each column needs at least two different values.'),
         constant_x: pick('予測に使う列の値がすべて同じです。', 'The predictor column has the same value in every row.'),
         collinear: pick('予測に使う列どうしがほとんど同じ動きをしているため、式を求められません。列を減らしてください。', 'The predictors move together almost perfectly, so the equation cannot be estimated. Remove a predictor.'),
-        constant_var: pick('値がすべて同じ列があるため、関係を調べられません。', 'One column has the same value in every row, so the relationship cannot be examined.')
+        constant_var: pick('両方に値がある行を比べると、一方の列がすべて同じ値になるため、相関係数を計算できません。', 'One column is constant in the complete pairs, so its correlation is undefined.')
     };
     return messages[code] || pick('この組み合わせでは分析できませんでした。', 'This combination could not be analyzed.');
 }
@@ -334,9 +346,9 @@ export function getSelectionGuide(purpose, design) {
     }
     if (purpose === 'relation') {
         return {
-            check: pick(`選んだ列それぞれに${normalityCheck}を行います（3列以上なら、すべての組み合わせの相関表になります）`,
-                `${normalityCheck} for each selected column (3+ columns give a correlation matrix)`),
-            headers: normalHeaders,
+            check: pick('調べたい関係に合わせて選びます。結果の散布図で、点の並び方と外れ値を確認しましょう。U字型の関係では、どちらの係数も0に近くなることがあります。',
+                'Choose the relationship you want to measure. Check the scatterplot for shape and outliers. Both coefficients may be close to zero for a U-shaped pattern.'),
+            headers: ['', pick('値の直線的な関係', 'Linear relationship'), pick('順位の単調な関係', 'Monotone relationship')],
             rows: [[pick('数値 × 数値', 'Number × number'), name('pearson'), name('spearman')]]
         };
     }

@@ -1,4 +1,6 @@
-import { isMissingCell, toNumericCell } from '../utils.js';
+import { getLocale } from '../i18n.js';
+import { readUploadedFile, resultsCsv } from '../utils/data_input.js';
+import { escapeHtml, isMissingCell, toNumericCell } from '../utils.js';
 
 // ==========================================
 // Factor Score Calculator Module
@@ -9,37 +11,6 @@ import { isMissingCell, toNumericCell } from '../utils.js';
 let scaleInfoData = null;
 let questionnaireData = null;
 let factorResult = null;
-
-// ==========================================
-// File Reading Helper
-// ==========================================
-function readUploadedFile(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const data = e.target.result;
-                let jsonData;
-                if (file.name.endsWith('.csv')) {
-                    const workbook = XLSX.read(data, { type: 'string', raw: false });
-                    jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-                } else {
-                    const workbook = XLSX.read(data, { type: 'array' });
-                    jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-                }
-                resolve(jsonData);
-            } catch (error) {
-                reject(error);
-            }
-        };
-        reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました'));
-        if (file.name.endsWith('.csv')) {
-            reader.readAsText(file);
-        } else {
-            reader.readAsArrayBuffer(file);
-        }
-    });
-}
 
 // ==========================================
 // Data Preview Helper
@@ -62,13 +33,13 @@ function renderPreviewTable(containerId, data, maxRows = 10) {
         <table class="table" style="font-size: 0.85rem;">
             <thead>
                 <tr>
-                    ${columns.map(c => `<th>${c}</th>`).join('')}
+                    ${columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}
                 </tr>
             </thead>
             <tbody>
                 ${displayData.map(row => `
                     <tr>
-                        ${columns.map(c => `<td>${row[c] !== undefined && row[c] !== null ? row[c] : ''}</td>`).join('')}
+                        ${columns.map(c => `<td>${escapeHtml(row[c])}</td>`).join('')}
                     </tr>
                 `).join('')}
             </tbody>
@@ -86,60 +57,132 @@ function renderPreviewTable(containerId, data, maxRows = 10) {
 // ==========================================
 // Factor Score Calculation Logic
 // ==========================================
-function calculateFactorScores(scaleInfo, data, nScale) {
-    // Validate that all questions exist in data
-    const dataColumns = Object.keys(data[0]);
-    const missingQuestions = scaleInfo
-        .map(row => row['設問名'])
-        .filter(q => !dataColumns.includes(q));
+const message = (ja, en) => getLocale() === 'en' ? en : ja;
 
+// 読み込んだ表の行番号（列名の行が1行目）。空行を飛ばしていても元のファイルと一致させる。
+function sheetRow(row, index) {
+    return (row.__rowNum__ ?? index + 1) + 1;
+}
+
+/** 反転列の値を判定する。0・空欄は通常、1は反転、それ以外は null（不明）。 */
+function readReverseFlag(value) {
+    if (isMissingCell(value)) return false;
+    const number = Number(typeof value === 'string' ? value.normalize('NFKC') : value);
+    if (number === 0) return false;
+    return number === 1 ? true : null;
+}
+
+/** 尺度情報を確認し、因子ごとの設問と反転の有無に整理する。 */
+function readScaleItems(scaleInfo, dataColumns) {
+    const items = [];
+    const missingQuestions = [];
+    const seen = new Set();
+    for (const [index, info] of scaleInfo.entries()) {
+        const { 設問名: question, 因子名: factorName, 反転: reverseCell } = info;
+        if ([question, factorName, reverseCell].every(isMissingCell)) continue;
+        const line = sheetRow(info, index);
+        if (isMissingCell(question) || isMissingCell(factorName)) {
+            return { error: message(
+                `尺度情報の${line}行目に、設問名か因子名がありません。`,
+                `Row ${line} of the scale information has no item name (設問名) or factor name (因子名).`
+            ) };
+        }
+        const name = String(question).trim();
+        const factor = String(factorName).trim();
+        const column = dataColumns.includes(String(question)) ? String(question)
+            : dataColumns.find(candidate => candidate.trim() === name);
+        if (column === undefined) {
+            missingQuestions.push(name);
+            continue;
+        }
+        const reversed = readReverseFlag(reverseCell);
+        if (reversed === null) {
+            return { error: message(
+                `尺度情報の${line}行目（${name}）の反転「${reverseCell}」を判定できません。反転する設問は1、しない設問は0か空欄にしてください。`,
+                `The reverse-coding value "${reverseCell}" in row ${line} (${name}) is not recognized. Enter 1 to reverse the item, or 0 or blank otherwise.`
+            ) };
+        }
+        const pair = JSON.stringify([factor, column]);
+        if (seen.has(pair)) {
+            return { error: message(
+                `尺度情報の${line}行目で、設問「${name}」が因子「${factor}」に重複して登録されています。1行にまとめてください。`,
+                `Row ${line} repeats item "${name}" for factor "${factor}". Keep only one row.`
+            ) };
+        }
+        seen.add(pair);
+        items.push({ factor, column, reversed });
+    }
     if (missingQuestions.length > 0) {
-        return { error: `次の設問がデータに存在しません: ${missingQuestions.join(', ')}` };
+        const names = [...new Set(missingQuestions)].join(', ');
+        return { error: message(`次の設問がデータに存在しません: ${names}`, `These items are not in the data file: ${names}`) };
+    }
+    if (items.length === 0) {
+        return { error: message('尺度情報に設問がありません。', 'The scale information has no items.') };
+    }
+    return { items };
+}
+
+/** 1〜n の数値以外の回答を探す。空欄は欠損として認める。 */
+function findInvalidAnswers(data, questions, nScale) {
+    const invalid = [];
+    data.forEach((row, index) => questions.forEach(question => {
+        if (isMissingCell(row[question])) return;
+        const value = toNumericCell(row[question]);
+        if (!(value >= 1 && value <= nScale)) {
+            invalid.push({ line: sheetRow(row, index), question, value: row[question] });
+        }
+    }));
+    return invalid;
+}
+
+function calculateFactorScores(scaleInfo, data, nScale) {
+    const dataColumns = Object.keys(data[0]);
+    const { items, error } = readScaleItems(scaleInfo, dataColumns);
+    if (error) return { error };
+
+    const questions = [...new Set(items.map(item => item.column))];
+    const invalid = findInvalidAnswers(data, questions, nScale);
+    if (invalid.length > 0) {
+        const shown = invalid.slice(0, 5);
+        const rest = invalid.length - shown.length;
+        return { error: message(
+            `${nScale}件法では、回答は1〜${nScale}の数値にしてください。範囲外または数値でない回答が${invalid.length}件あります。\n`
+                + shown.map(({ line, question, value }) => `・${line}行目 ${question}: ${value}`).join('\n')
+                + (rest ? `\nほか${rest}件` : '')
+                + '\n件法の設定を確認し、無回答は99などではなく空欄にしてください。',
+            `Answers on a ${nScale}-point scale must be numbers from 1 to ${nScale}. Invalid answers: ${invalid.length}.\n`
+                + shown.map(({ line, question, value }) => `- Row ${line}, ${question}: ${value}`).join('\n')
+                + (rest ? `\nand ${rest} more` : '')
+                + '\nCheck the number of scale points, and leave missing answers blank instead of using a code such as 99.'
+        ) };
     }
 
-    // Deep copy data
-    const result = data.map(row => ({ ...row }));
+    const factors = [...new Set(items.map(item => item.factor))];
+    const scoreColumn = factor => factor + '_因子得点';
+    const taken = factors.map(scoreColumn).filter(name => dataColumns.includes(name));
+    if (taken.length > 0) {
+        return { error: message(
+            `結果の列名がデータにすでにあります: ${taken.join(', ')}\n元の列名か因子名を変更してください。`,
+            `The data already has these result columns: ${taken.join(', ')}\nRename the columns or the factors.`
+        ) };
+    }
 
-    // Reverse scoring for reversed items
-    scaleInfo.forEach(info => {
-        if (Number(info['反転']) === 1) {
-            const qName = info['設問名'];
-            result.forEach(row => {
-                if (!isMissingCell(row[qName])) {
-                    row[qName] = nScale + 1 - Number(row[qName]);
-                }
-            });
-        }
-    });
-
-    // Get unique factor names
-    const factors = [...new Set(scaleInfo.map(row => row['因子名']))];
-
-    // Calculate factor scores (mean of relevant questions)
-    factors.forEach(factor => {
-        const relevantQuestions = scaleInfo
-            .filter(row => row['因子名'] === factor)
-            .map(row => row['設問名']);
-
-        result.forEach(row => {
-            const values = relevantQuestions
-                .map(q => toNumericCell(row[q]))
-                .filter(v => !isNaN(v));
-
-            if (values.length > 0) {
-                const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
-                row[factor + '_因子得点'] = Math.round(mean * 100) / 100;
-            } else {
-                row[factor + '_因子得点'] = null;
-            }
+    // 同じ設問を複数の因子で使えるよう、いつも元の回答から計算する。
+    const result = data.map(source => {
+        const row = { ...source };
+        questions.forEach(question => { delete row[question]; });
+        factors.forEach(factor => {
+            const values = items
+                .filter(item => item.factor === factor && !isMissingCell(source[item.column]))
+                .map(({ column, reversed }) => {
+                    const value = toNumericCell(source[column]);
+                    return reversed ? nScale + 1 - value : value;
+                });
+            row[scoreColumn(factor)] = values.length > 0
+                ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 100) / 100
+                : null;
         });
-
-        // Remove original question columns
-        relevantQuestions.forEach(q => {
-            result.forEach(row => {
-                delete row[q];
-            });
-        });
+        return row;
     });
 
     return { data: result, factors };
@@ -171,23 +214,7 @@ function downloadScaleTemplate() {
 // ==========================================
 function downloadResultCSV(data, fileName) {
     if (!data || data.length === 0) return;
-    const columns = Object.keys(data[0]);
-    const csvRows = [columns.join(',')];
-
-    data.forEach(row => {
-        const values = columns.map(col => {
-            const val = row[col];
-            if (val === null || val === undefined) return '';
-            const strVal = String(val);
-            if (strVal.includes(',') || strVal.includes('\n') || strVal.includes('"')) {
-                return `"${strVal.replace(/"/g, '""')}"`;
-            }
-            return strVal;
-        });
-        csvRows.push(values.join(','));
-    });
-
-    const csvContent = csvRows.join('\n');
+    const csvContent = resultsCsv(data);
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -496,6 +523,10 @@ function executeCalculation() {
     const result = calculateFactorScores(scaleInfoData, questionnaireData, nScale);
 
     if (result.error) {
+        // 直前の条件で計算した得点を、今の設定の結果と取り違えないようにする。
+        factorResult = null;
+        document.getElementById('fs-result-section').style.display = 'none';
+        document.getElementById('fs-download-section').style.display = 'none';
         alert(result.error);
         return;
     }
@@ -506,7 +537,7 @@ function executeCalculation() {
     const resultSection = document.getElementById('fs-result-section');
     resultSection.style.display = 'block';
 
-    const factorList = result.factors.map(f => `<span style="background: #fff7ed; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 500;">${f}</span>`).join(' ');
+    const factorList = result.factors.map(f => `<span style="background: #fff7ed; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 500;">${escapeHtml(f)}</span>`).join(' ');
 
     const summaryHtml = `
         <div style="margin-bottom: 1rem; padding: 1rem; background: #f0fdf4; border-left: 4px solid #22c55e; border-radius: 4px;">

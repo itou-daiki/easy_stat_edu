@@ -69,6 +69,9 @@ export function installResearchPurposeField(anchor, onChange) {
 }
 
 function summarizeCheck(check) {
+    if (check.kind === 'correlation') {
+        return { test: 'complete_pairs', target: check.label, n: check.n };
+    }
     if (check.kind === 'normality') {
         const { result } = check;
         let target = check.label;
@@ -124,18 +127,23 @@ export function buildAnalysisRationale(guided, analysisTitle) {
     }
     const method = getMethodCopy(guided.methodKey);
     const alternativeKey = ALTERNATIVE_METHOD[guided.methodKey];
+    const correlation = guided.methodKey === 'pearson' || guided.methodKey === 'spearman';
     return {
-        selectionMode: guided.isAlternative ? 'beginner_mode_alternative' : 'beginner_mode_automatic',
+        selectionMode: guided.isAlternative ? 'beginner_mode_alternative'
+            : correlation ? 'beginner_mode_selected' : 'beginner_mode_automatic',
         goal: guided.purposeLabel,
         variables: guided.context,
         method: method?.name || analysisTitle,
         reason: guided.isAlternative
             ? pick(
-                `初学者モードは「${getMethodCopy(guided.originalMethodKey).name}」を選びましたが、比較のためにこの手法でも分析しています。`,
-                `Beginner mode chose ${getMethodCopy(guided.originalMethodKey).name}; this method is run for comparison.`
+                `最初に使った「${getMethodCopy(guided.originalMethodKey).name}」と比較するためにこの手法でも分析しています。`,
+                `This method is run for comparison with the original method, ${getMethodCopy(guided.originalMethodKey).name}.`
             )
             : method?.reason,
-        decisionRule: pick(
+        decisionRule: correlation ? pick(
+            '値の直線的な関係にはピアソン、順位に基づく単調な関係にはスピアマンを選ぶ。散布図で点の並び方と外れ値を確認する。',
+            'Use Pearson for a linear relationship and Spearman for a monotone relationship based on ranks. Check the scatterplot for shape and outliers.'
+        ) : pick(
             'Shapiro-Wilk検定で p < .05 の群・変数があれば順位に基づく手法、なければ平均値に基づく手法を選ぶ。カテゴリの表は期待度数でカイ二乗検定とFisherの正確確率検定を選ぶ。',
             'If any group or variable has Shapiro-Wilk p < .05, a rank-based method is used; otherwise a mean-based method. For category tables, expected counts decide between chi-square and Fisher\'s exact test.'
         ),

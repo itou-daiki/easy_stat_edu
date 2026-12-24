@@ -1029,7 +1029,8 @@ html[lang="en"] .feature-card-requirement::before {
     border-top: 1px solid #cbd5e1;
 }
 
-.ai-context-settings {
+.ai-context-settings,
+#ai-correlation-check {
     flex: 0 0 auto;
     border-bottom: 1px solid #e2e8f0;
     background: white;
@@ -1037,7 +1038,8 @@ html[lang="en"] .feature-card-requirement::before {
     overflow-y: auto;
 }
 
-.ai-context-settings summary {
+.ai-context-settings summary,
+#ai-correlation-check summary {
     padding: 0.65rem 1rem;
     color: #334155;
     font-size: 0.84rem;
@@ -1067,7 +1069,8 @@ html[lang="en"] .feature-card-requirement::before {
     font-weight: 700;
 }
 
-.ai-context-field select {
+.ai-context-field select,
+#ai-correlation-check input {
     min-width: 0;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
@@ -1075,6 +1078,53 @@ html[lang="en"] .feature-card-requirement::before {
     background: white;
     color: #1e293b;
     font: inherit;
+}
+
+#ai-correlation-check {
+    max-height: none;
+}
+
+#ai-correlation-check form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 0.65rem;
+    padding: 0 0.95rem 0.85rem;
+}
+
+#ai-correlation-check :is(label, select, input) {
+    min-width: 0;
+    width: 100%;
+}
+
+#ai-correlation-check :is(button, input, select) {
+    min-height: 40px;
+}
+
+#ai-correlation-check :is(output, button[type="button"]) {
+    grid-column: 1 / -1;
+}
+
+#ai-correlation-check output {
+    color: #1e293b;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+#ai-correlation-check output strong {
+    display: block;
+    color: var(--accent);
+}
+
+#ai-correlation-check output:empty {
+    position: absolute;
+}
+
+#correlation-table td:focus {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
 }
 
 .ai-raw-data-toggle {
@@ -4153,6 +4203,11 @@ table tbody tr:hover {
     font-size: 0.78rem;
     gap: 0.35rem;
     padding: 0.45rem 0.65rem;
+}
+
+.download-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 .download-btn:hover {

@@ -794,6 +794,7 @@ export function plotCooccurrenceNetwork(
             network.redraw();
             downloadNetworkImage(containerId, groups, diagnostics);
         });
+        freshButton.disabled = false;
     }
 
     return {

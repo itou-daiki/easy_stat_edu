@@ -1,0 +1,169 @@
+.lesson-switch, .inquiry-launch, .inquiry-dialog button {
+    font: inherit;
+    font-size: .9rem;
+    line-height: 1.5;
+    font-weight: 700;
+    min-height: 40px;
+    cursor: pointer;
+    padding: .45rem .8rem;
+    background: var(--paper);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius-sm);
+    color: var(--accent-strong);
+}
+.lesson-switch { border-color: transparent; padding-inline: .35rem; order: -2; }
+.inquiry-launch { background: var(--accent-weak); }
+.inquiry-reminder {
+    border-left: 3px solid var(--brand);
+    background: var(--tint);
+    padding: .7rem 1rem;
+    margin-bottom: 1rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+}
+.inquiry-reminder strong { color: var(--accent-strong); margin-right: .75rem; }
+.inquiry-reminder span { color: var(--ink-2); }
+.inquiry-reminder span::after { content: ""; display: block; }
+.inquiry-launch[hidden], .lesson-switch[hidden], .inquiry-dialog [hidden] { display: none; }
+.inquiry-dialog {
+    box-sizing: border-box;
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    box-shadow: 0 18px 70px rgb(23 32 44 / .22);
+    color: var(--ink);
+    background: var(--paper);
+    font-size: .95rem;
+    line-height: 1.7;
+    width: min(42rem, calc(100% - 1.5rem));
+    max-width: none;
+    max-height: 90dvh;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+.inquiry-dialog::backdrop { background: rgb(23 32 44 / .46); }
+.inquiry-dialog > form { padding: clamp(1rem, 4vw, 1.6rem); }
+.inquiry-dialog :where(header, footer, .lesson-share) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+}
+.inquiry-dialog footer { justify-content: flex-end; flex-wrap: wrap; margin-top: .9rem; }
+.inquiry-dialog h2 { font: inherit; font-size: 1.25rem; font-weight: 700; margin: 0; }
+.inquiry-dialog p { margin: .45rem 0; color: var(--ink-2); }
+.inquiry-dialog .inquiry-hint, .lesson-options p { font-size: .85rem; color: var(--muted); }
+.inquiry-dialog button.inquiry-close { border-color: transparent; color: var(--muted); font-size: 1.35rem; padding: 0; width: 40px; }
+.lesson-switch:hover, .inquiry-launch:hover, .inquiry-dialog button:hover { background: var(--accent-hover); }
+.inquiry-dialog .inquiry-primary { background: var(--accent); border-color: var(--accent); color: white; }
+.inquiry-dialog .inquiry-primary:hover { background: var(--accent-strong); }
+.inquiry-dialog output { color: var(--accent-strong); font-size: .875rem; display: block; }
+.inquiry-dialog :is(button, input, select, textarea):focus-visible,
+.lesson-switch:focus-visible, .inquiry-launch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.lesson-options > div { border: 1px solid var(--rule-strong); padding: .9rem; border-radius: .6rem; margin: .9rem 0; }
+.lesson-options > div:has(:checked) { background: var(--accent-hover); border-color: var(--accent); }
+.lesson-options label { display: flex; gap: .6rem; align-items: center; cursor: pointer; font-weight: 700; }
+.lesson-options input[type=radio] { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0; }
+.lesson-share input { min-width: 0; padding: .45rem; flex: 1; border: 1px solid var(--rule); border-radius: var(--radius-sm); color: var(--ink-2); font-size: 1rem; }
+.inquiry-dialog h3 {
+    font-size: 1.08rem;
+    color: var(--accent-strong);
+    margin-block: .85rem .45rem;
+}
+.inquiry-dialog header h2 { margin-right: auto; }
+.inquiry-dialog .inquiry-source {
+    margin: 0;
+    padding-bottom: .45rem;
+    border-bottom: 1px solid var(--rule);
+    font-size: .875rem;
+    color: var(--muted);
+}
+.inquiry-summary:not(:empty), .inquiry-records p {
+    background: var(--tint);
+    border-left: 3px solid var(--brand);
+    margin: .75rem 0;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    padding: .45rem .85rem;
+    font-size: .9rem;
+    white-space: pre-wrap;
+    line-height: 1.65;
+}
+.inquiry-summary p { display: grid; grid-template-columns: 6em minmax(0, 1fr); margin: .22rem 0; }
+.inquiry-summary strong { color: var(--accent-strong); }
+.inquiry-records p { padding-block: .8rem; }
+.inquiry-records p::first-line { font-weight: 700; color: var(--accent-strong); }
+.inquiry-body > label, .inquiry-dialog legend {
+    display: block;
+    font-weight: 700;
+    color: var(--ink);
+    margin-top: .85rem;
+}
+.inquiry-dialog :is(select, textarea) {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin: .25rem 0 0;
+    color: var(--ink);
+    background: var(--paper);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.55;
+    padding: .6rem .7rem;
+    resize: vertical;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-sm);
+}
+.inquiry-dialog :is(textarea, input)::placeholder { color: var(--muted); }
+.inquiry-dialog .inquiry-body textarea[rows="2"] { padding-block: .35rem; }
+.inquiry-dialog footer + .inquiry-hint { margin: .65rem 0 0; line-height: 1.5; }
+.inquiry-dialog fieldset { padding: 0; min-width: 0; margin: .8rem 0; border: 0; }
+.inquiry-choices { display: flex; gap: .5rem; margin-top: .25rem; flex-wrap: wrap; }
+.inquiry-choices label {
+    display: flex;
+    flex: 1 0 auto;
+    min-height: 44px;
+    justify-content: center;
+    align-items: center;
+    gap: .35rem;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--rule-strong);
+    padding-inline: .5rem;
+}
+.inquiry-choices label:has(:checked) {
+    background: var(--accent-weak);
+    border-color: var(--accent);
+    color: var(--accent-strong);
+    font-weight: 700;
+}
+.inquiry-choices input { width: 1rem; accent-color: var(--accent); margin: 0; }
+.inquiry-dialog [data-pick] { margin-top: .75rem; }
+.inquiry-panel-link { align-self: stretch; margin: .5rem .85rem; flex: none; }
+.inquiry-grid { overflow: auto; max-height: 15rem; margin-top: .45rem; }
+.inquiry-grid table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .85rem; }
+.inquiry-grid :is(th, td) { border: 1px solid var(--rule); min-width: 7rem; padding: 0; text-align: center; }
+.inquiry-grid th { background: var(--tint); color: var(--ink); padding: .4rem; position: sticky; top: 0; }
+.inquiry-grid button { width: 100%; border: 0; font-weight: 400; padding-inline: .4rem; }
+.inquiry-grid button:focus-visible { outline-offset: -3px; }
+@media (max-width: 510px) {
+    .inquiry-dialog > form { padding: .9rem; }
+    .inquiry-dialog header h2 { font-size: 1.05rem; }
+    .inquiry-summary p { display: block; }
+    .inquiry-summary strong { margin-right: .6rem; }
+    .inquiry-choices { gap: .3rem; }
+    .inquiry-choices label { font-size: .9rem; padding: 0 .3rem; }
+    .inquiry-dialog footer button { flex: 1 0 auto; }
+    .inquiry-launch { padding-inline: .55rem; }
+    .analysis-header { flex-wrap: wrap; gap: .3rem; }
+}
+@media print { .inquiry-dialog, .inquiry-launch, .lesson-switch, .inquiry-reminder { display: none !important; } }

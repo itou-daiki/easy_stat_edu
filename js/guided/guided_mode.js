@@ -29,6 +29,7 @@ const state = {
     valueVars: [],
     pairedVars: [],
     relationVars: [],
+    correlationMethod: 'pearson',
     predictors: [],
     x: '',
     y: '',
@@ -444,6 +445,21 @@ function render() {
         ? question(number++, pick('どんなデータを比べますか？', 'What kind of data are you comparing?'),
             `${designHint()}<div class="guided-choices guided-choices-two">${choiceList('guided-design', getDesigns(), state.design)}</div>${designExplanation()}`)
         : '';
+    const correlationQuestion = state.purpose === 'relation'
+        ? question(number++, pick('どんな関係を調べますか？', 'Which relationship do you want to measure?'),
+            `<div class="guided-choices guided-choices-two">${choiceList('guided-correlation-method', [
+                {
+                    key: 'pearson',
+                    title: pick('値の直線的な関係', 'Linear relationship between values'),
+                    description: pick('散布図で点が直線にどのくらい近いかを調べます。', 'Measure how closely the points follow a straight line.')
+                },
+                {
+                    key: 'spearman',
+                    title: pick('順位を使った単調な関係', 'Monotone relationship using ranks'),
+                    description: pick('曲がっていても、一方が増えるほど他方も増えるか、減るかを調べます。', 'Use ranks to see if the trend goes consistently up or down, even along a curve.')
+                }
+            ], state.correlationMethod)}</div>`)
+        : '';
     const variableQuestion = showVariables
         ? question(number++, pick('使う列を選んでください', 'Choose the columns'), `
             <div class="guided-variable-layout">
@@ -459,6 +475,7 @@ function render() {
         )}</p>` : `<p class="guided-no-data">${getErrorMessage('no_data')}</p>`}
         ${purposeQuestion}
         ${designQuestion}
+        ${correlationQuestion}
         ${variableQuestion}
         ${showVariables || isOverview ? `
             <div class="guided-actions">
@@ -510,7 +527,7 @@ function decide() {
             return { ...selectPairedComparison(data, state.pairedVars), context: { vars: [...state.pairedVars] } };
         case 'relation':
             if (state.relationVars.length < 2) return { error: 'need_vars' };
-            return { ...selectCorrelationMulti(data, state.relationVars), context: { vars: [...state.relationVars] } };
+            return { ...selectCorrelationMulti(data, state.relationVars, state.correlationMethod), context: { vars: [...state.relationVars] } };
         case 'proportion':
             if (!state.rowVar || !state.colVar) return { error: 'need_vars' };
             return { ...selectCategoricalAssociation(data, state.rowVar, state.colVar), context: { rowVar: state.rowVar, colVar: state.colVar } };
@@ -563,7 +580,7 @@ function resetSelectionsFor(purpose) {
     Object.assign(state, {
         purpose,
         design: purpose === state.purpose ? state.design : null,
-        groupVar: '', valueVars: [], pairedVars: [], relationVars: [], predictors: [], y: '', rowVar: '', colVar: '', error: ''
+        groupVar: '', valueVars: [], pairedVars: [], relationVars: [], correlationMethod: 'pearson', predictors: [], y: '', rowVar: '', colVar: '', error: ''
     });
 }
 
@@ -706,8 +723,9 @@ function handleChange(event) {
         revealNextQuestion(target);
         return;
     }
-    if (target.name === 'guided-design') {
-        state.design = target.value;
+    if (target.name === 'guided-design' || target.name === 'guided-correlation-method') {
+        if (target.name === 'guided-design') state.design = target.value;
+        else state.correlationMethod = target.value;
         state.error = '';
         render();
         revealNextQuestion(target);
@@ -803,12 +821,29 @@ export async function applyGuidedAnalysis(container, guided, isCurrent = () => t
                 methodKey: alternativeKey,
                 preset: buildPreset(alternativeKey, guided.context),
                 isAlternative: true,
-                originalMethodKey: guided.isAlternative ? guided.originalMethodKey : guided.methodKey
+                originalMethodKey: panelState.isAlternative ? panelState.originalMethodKey : panelState.methodKey
             }
         });
     };
     const panelElement = renderDecisionPanel(container, panelState, openAlternative, openOtherGroup);
     panelElement.scrollIntoView({ block: 'start' });
+    // 手法を切り替えたり、列を変えて再実行したりした時は、判断理由とAIの入力を結果にそろえる。
+    if (analysisTypeFor(guided.methodKey) === 'correlation') {
+        container.querySelector('#correlation-method-selector')?.addEventListener('easystat:correlationresult', event => {
+            const { methodKey, vars, nValues } = event.detail;
+            const checks = [];
+            vars.forEach((name, i) => {
+                for (let j = i + 1; j < vars.length; j++) {
+                    checks.push({ kind: 'correlation', label: `${name} × ${vars[j]}`, n: nValues[i][j] });
+                }
+            });
+            const context = { vars };
+            const updated = { methodKey, context, checks, preset: buildPreset(methodKey, context), isAlternative: false };
+            Object.assign(guided, updated);
+            Object.assign(panelState, updated);
+            renderDecisionPanel(container, panelState, openAlternative, openOtherGroup);
+        });
+    }
 
     // 言語を切り替えたら、表示中の判断理由パネルも描き直す
     if (decisionLocaleHandler) document.removeEventListener('easystat:localechange', decisionLocaleHandler);

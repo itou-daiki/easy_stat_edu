@@ -1,3 +1,6 @@
+import { escapeHtml, isMissingCell } from '../utils.js';
+import { getLocale, registerBilingualHtml } from '../i18n.js';
+import { readUploadedFile, resultsCsv } from '../utils/data_input.js';
 // ==========================================
 // Data Merge Module
 // ==========================================
@@ -7,37 +10,6 @@
 let mergeData1 = null;
 let mergeData2 = null;
 let mergedResult = null;
-
-// ==========================================
-// File Reading Helpers
-// ==========================================
-function readUploadedFile(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const data = e.target.result;
-                let jsonData;
-                if (file.name.endsWith('.csv')) {
-                    const workbook = XLSX.read(data, { type: 'string', raw: true });
-                    jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-                } else {
-                    const workbook = XLSX.read(data, { type: 'array' });
-                    jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-                }
-                resolve(jsonData);
-            } catch (error) {
-                reject(error);
-            }
-        };
-        reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました'));
-        if (file.name.endsWith('.csv')) {
-            reader.readAsText(file);
-        } else {
-            reader.readAsArrayBuffer(file);
-        }
-    });
-}
 
 // ==========================================
 // Data Preview Helper
@@ -60,13 +32,13 @@ function renderPreviewTable(containerId, data, maxRows = 10) {
         <table class="table" style="font-size: 0.85rem;">
             <thead>
                 <tr>
-                    ${columns.map(c => `<th>${c}</th>`).join('')}
+                    ${columns.map(c => `<th>${escapeHtml(c)}</th>`).join('')}
                 </tr>
             </thead>
             <tbody>
                 ${displayData.map(row => `
                     <tr>
-                        ${columns.map(c => `<td>${row[c] !== undefined && row[c] !== null ? row[c] : ''}</td>`).join('')}
+                        ${columns.map(c => `<td>${escapeHtml(row[c])}</td>`).join('')}
                     </tr>
                 `).join('')}
             </tbody>
@@ -94,6 +66,48 @@ function findCommonColumns(data1, data2) {
 // ==========================================
 // Merge Logic
 // ==========================================
+// 欠損したIDは null。前後の空白だけの違いは同じIDとして扱い、「01」と「1」は区別する。
+function readKey(row, keyColumn) {
+    return isMissingCell(row[keyColumn]) ? null : String(row[keyColumn]).trim();
+}
+
+// 出力する列名が重なると、後から書いた値が元の値を消してしまう。
+function findColumnCollisions(data1, data2, keyColumn, suffix1, suffix2) {
+    const cols1 = Object.keys(data1[0]);
+    const cols2 = Object.keys(data2[0]);
+    const isShared = name => name !== keyColumn && cols1.includes(name) && cols2.includes(name);
+    const names = [
+        ...cols1.map(name => isShared(name) ? name + suffix1 : name),
+        ...cols2.filter(name => name !== keyColumn).map(name => isShared(name) ? name + suffix2 : name)
+    ];
+    return [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
+}
+
+// ファイルごとに、相手にないID、空欄のID、複数の行にあるIDを数える。
+function checkKeys(data, otherData, keyColumn) {
+    const otherKeys = new Set(otherData.map(row => readKey(row, keyColumn)));
+    const counts = new Map();
+    let blank = 0;
+    let unmatchedRows = 0;
+    data.forEach(row => {
+        const key = readKey(row, keyColumn);
+        if (key === null) {
+            blank++;
+            unmatchedRows++;
+            return;
+        }
+        counts.set(key, (counts.get(key) || 0) + 1);
+        if (!otherKeys.has(key)) unmatchedRows++;
+    });
+    const keys = [...counts.keys()];
+    return {
+        blank,
+        unmatchedRows,
+        unmatched: keys.filter(key => !otherKeys.has(key)),
+        duplicates: keys.filter(key => counts.get(key) > 1)
+    };
+}
+
 function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix2 = '_2') {
     if (!data1 || !data2 || !keyColumn) return [];
 
@@ -105,10 +119,16 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
     // Overlapping non-key columns get suffixed
     const overlapCols = cols2.filter(c => c !== keyColumn && cols1.includes(c));
 
+    // Missing identifiers must never join unrelated records, even in an outer join.
+    const keyOf = row => readKey(row, keyColumn);
+    // 結果の文字列キーも空白を除いた形にそろえる。数値と欠損は元の値を残す。
+    const keyValue = row => typeof row[keyColumn] === 'string' && keyOf(row) !== null ? keyOf(row) : row[keyColumn];
+
     // Build lookup for data2 by key
     const data2Map = new Map();
     data2.forEach(row => {
-        const key = String(row[keyColumn]);
+        const key = keyOf(row);
+        if (key === null) return;
         if (!data2Map.has(key)) {
             data2Map.set(key, []);
         }
@@ -116,19 +136,19 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
     });
 
     // Build lookup for data1 by key (needed for right-only in outer join)
-    const data1Keys = new Set(data1.map(row => String(row[keyColumn])));
+    const data1Keys = new Set(data1.map(keyOf).filter(key => key !== null));
 
     const result = [];
 
     // Process all rows from data1
     data1.forEach(row1 => {
-        const key = String(row1[keyColumn]);
+        const key = keyOf(row1);
         const matches = data2Map.get(key);
 
         if (matches && matches.length > 0) {
             // Key exists in both
             matches.forEach(row2 => {
-                const merged = { ...row1 };
+                const merged = { ...row1, [keyColumn]: keyValue(row1) };
                 uniqueCols2.forEach(c => { merged[c] = row2[c]; });
                 overlapCols.forEach(c => {
                     merged[c + suffix1] = row1[c];
@@ -139,7 +159,7 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
             });
         } else if (joinType === 'outer' || joinType === 'left') {
             // Key only in data1
-            const merged = { ...row1 };
+            const merged = { ...row1, [keyColumn]: keyValue(row1) };
             uniqueCols2.forEach(c => { merged[c] = null; });
             overlapCols.forEach(c => {
                 merged[c + suffix1] = row1[c];
@@ -154,10 +174,10 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
     // For outer join: add rows from data2 that have no match in data1
     if (joinType === 'outer') {
         data2.forEach(row2 => {
-            const key = String(row2[keyColumn]);
+            const key = keyOf(row2);
             if (!data1Keys.has(key)) {
                 const merged = {};
-                merged[keyColumn] = row2[keyColumn];
+                merged[keyColumn] = keyValue(row2);
                 cols1.filter(c => c !== keyColumn).forEach(c => {
                     if (overlapCols.includes(c)) {
                         merged[c + suffix1] = null;
@@ -180,23 +200,7 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
 // ==========================================
 function downloadMergedCSV(data, fileName) {
     if (!data || data.length === 0) return;
-    const columns = Object.keys(data[0]);
-    const csvRows = [columns.join(',')];
-
-    data.forEach(row => {
-        const values = columns.map(col => {
-            const val = row[col];
-            if (val === null || val === undefined) return '';
-            const strVal = String(val);
-            if (strVal.includes(',') || strVal.includes('\n') || strVal.includes('"')) {
-                return `"${strVal.replace(/"/g, '""')}"`;
-            }
-            return strVal;
-        });
-        csvRows.push(values.join(','));
-    });
-
-    const csvContent = csvRows.join('\n');
+    const csvContent = resultsCsv(data);
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -258,7 +262,7 @@ function updateMergeControls() {
                         <i class="fas fa-key"></i> キーカラム（結合に使用する列）
                     </label>
                     <select id="merge-key-column" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem;">
-                        ${commonColumns.map(c => `<option value="${c}">${c}</option>`).join('')}
+                        ${commonColumns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
                     </select>
                 </div>
                 <div class="merge-control-field">
@@ -308,6 +312,51 @@ function updateMergeControls() {
     document.getElementById('run-merge-btn').addEventListener('click', executeMerge);
 }
 
+function listKeys(keys, english) {
+    const shown = keys.slice(0, 5).map(escapeHtml).join(', ');
+    const rest = keys.length - 5;
+    if (rest <= 0) return shown;
+    return shown + (english ? ` and ${rest} more` : ` ほか${rest}件`);
+}
+
+/** 対応しなかった行と重複したキーを、結合方法による扱いとともに説明する。 */
+function describeKeyCheck(joinType, keyColumn, english) {
+    const t = (ja, en) => english ? en : ja;
+    const name = escapeHtml(keyColumn);
+    const files = [checkKeys(mergeData1, mergeData2, keyColumn), checkKeys(mergeData2, mergeData1, keyColumn)];
+    const lines = [];
+    files.forEach(({ blank, unmatchedRows, unmatched }, index) => {
+        if (!unmatchedRows) return;
+        const kept = joinType === 'outer' || (joinType === 'left' && index === 0);
+        const detail = [
+            unmatched.length ? `${name}: ${listKeys(unmatched, english)}` : '',
+            blank ? t(`${name}が空欄: ${blank}行`, `blank ${name}: ${blank}`) : ''
+        ].filter(Boolean).join(t('、', '; '));
+        lines.push(kept
+            ? t(`ファイル${index + 1}: ${unmatchedRows}行（${detail}）は相手の列を空欄にして残しました。`,
+                `File ${index + 1}: ${unmatchedRows} rows (${detail}) were kept with blanks in the other file’s columns.`)
+            : t(`ファイル${index + 1}: ${unmatchedRows}行（${detail}）は結果に含まれません。`,
+                `File ${index + 1}: ${unmatchedRows} rows (${detail}) are not in the result.`));
+    });
+    const matched = lines.length === 0;
+    if (matched) lines.push(t('すべての行を対応付けました。', 'Every row was matched.'));
+    files.forEach(({ duplicates }, index) => {
+        if (!duplicates.length) return;
+        const list = listKeys(duplicates, english);
+        lines.push(t(`ファイル${index + 1}で同じキーが複数の行にあります: ${list}。同じ人の行か確認してください。相手の行は、それぞれに結合されます。`,
+            `File ${index + 1} has the same key in more than one row: ${list}. Check that they belong together; matching rows are joined to each one.`));
+    });
+    const warning = !matched || files.some(file => file.duplicates.length);
+    const heading = warning
+        ? t('結合できなかった行や重複を確認してください', 'Check unmatched rows and repeated keys')
+        : t('キーの照合', 'Key check');
+    const color = warning ? ['#fffbeb', '#d97706'] : ['#f0fdf4', '#22c55e'];
+    return `<div style="padding: 0.75rem 1rem; background: ${color[0]}; border-left: 4px solid ${color[1]}; border-radius: 4px; overflow-wrap: anywhere;">
+        <strong>${heading}</strong>
+        <ul style="margin: 0.35rem 0 0; padding-left: 1.25rem;">${lines.map(line => `<li>${line}</li>`).join('')}</ul>
+    </div>`;
+}
+
 function executeMerge() {
     const keyColumn = document.getElementById('merge-key-column').value;
     const joinType = document.getElementById('merge-join-type').value;
@@ -318,6 +367,19 @@ function executeMerge() {
 
     if (!keyColumn) {
         alert('キーカラムを選択してください');
+        return;
+    }
+
+    const collisions = findColumnCollisions(mergeData1, mergeData2, keyColumn, suffix1, suffix2);
+    if (collisions.length > 0) {
+        mergedResult = null;
+        document.getElementById('merge-result-section').style.display = 'none';
+        document.getElementById('merge-download-section').style.display = 'none';
+        const names = collisions.join(', ');
+        alert(getLocale() === 'en'
+            ? `The merged file would have repeated column names: ${names}\nChange the suffix for file 1 or file 2, then merge again. The original data has not been changed.`
+            : `結合後の列名が重なります: ${names}\nファイル1か2のサフィックスを別の文字に変えて、もう一度結合してください。元のデータは変更していません。`);
+        document.getElementById('merge-suffix2').focus();
         return;
     }
 
@@ -335,11 +397,17 @@ function executeMerge() {
             </p>
             <p style="margin: 0.5rem 0 0 0; color: #2d3748;">
                 ファイル1: ${mergeData1.length}行 × ファイル2: ${mergeData2.length}行 → 結合結果: ${mergedResult.length}行
-                （キー: ${keyColumn} / 方法: ${joinType}）
+                （キー: ${escapeHtml(keyColumn)} / 方法: ${joinType}）
             </p>
         </div>
     `;
-    document.getElementById('merge-summary').innerHTML = summaryHtml;
+    const summary = document.getElementById('merge-summary');
+    summary.innerHTML = summaryHtml;
+    const check = document.createElement('div');
+    check.id = 'merge-check';
+    check.style.marginBottom = '1rem';
+    summary.append(check);
+    registerBilingualHtml(check, describeKeyCheck(joinType, keyColumn, true), describeKeyCheck(joinType, keyColumn, false));
 
     // Render result table
     renderPreviewTable('merge-result', mergedResult, 50);

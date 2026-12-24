@@ -592,7 +592,7 @@ function renderWordCloudPanel(id, title, subtitle) {
                     <h6>${escapeHtml(title)}</h6>
                     <p>${escapeHtml(subtitle)}</p>
                 </div>
-                <button type="button" class="download-btn" data-target="${id}" title="PNG画像を保存" aria-label="${escapeHtml(title)}をPNG画像で保存">
+                <button type="button" class="download-btn" data-target="${id}" disabled title="PNG画像を保存" aria-label="${escapeHtml(title)}をPNG画像で保存">
                     <i class="fas fa-download"></i><span>画像保存</span>
                 </button>
             </div>
@@ -624,7 +624,7 @@ function renderNetworkPanel(id, settings, twoMode = false) {
                         `<p>Shows ${filterTextEn} using ${unitLabelEn} units. Select a node to open KWIC.</p>`
                     )}
                 </div>
-                <button type="button" class="download-btn" data-target="${id}" title="PNG画像を保存" aria-label="共起ネットワークをPNG画像で保存">
+                <button type="button" class="download-btn" data-target="${id}" disabled title="PNG画像を保存" aria-label="共起ネットワークをPNG画像で保存">
                     <i class="fas fa-download"></i><span>画像保存</span>
                 </button>
             </div>
@@ -716,6 +716,12 @@ async function analyzeAndRender(items, container, prefix, context) {
     // 表は先に操作できるため、重い可視化の描画を待たずKWICを開けるようにする。
     bindTermLinks(container, items);
 
+    const enableCloudSave = id => {
+        const button = container.querySelector(`.download-btn[data-target="${id}"]`);
+        if (!button) return;
+        button.addEventListener('click', () => downloadCanvasAsImage(id));
+        button.disabled = false;
+    };
     const showKwic = word => openKwicPanel(word, items);
     context.updateStatus?.('頻度ワードクラウドを描画中...');
     await yieldToBrowser();
@@ -724,6 +730,8 @@ async function analyzeAndRender(items, container, prefix, context) {
         posByWord: context.posByWord,
         metricLabel: '出現回数が多い語ほど大きく表示'
     });
+
+    enableCloudSave(frequencyCloudId);
 
     context.updateStatus?.('重要語ワードクラウドを描画中...');
     await yieldToBrowser();
@@ -740,14 +748,7 @@ async function analyzeAndRender(items, container, prefix, context) {
         }
     );
 
-    container.querySelectorAll(
-        `.download-btn[data-target="${frequencyCloudId}"], .download-btn[data-target="${secondCloudId}"]`
-    ).forEach(button => {
-        button.addEventListener('click', event => {
-            event.preventDefault();
-            downloadCanvasAsImage(button.dataset.target);
-        });
-    });
+    enableCloudSave(secondCloudId);
 
     context.updateStatus?.('共起ネットワークを描画中...');
     await yieldToBrowser();

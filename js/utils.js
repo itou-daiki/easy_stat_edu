@@ -17,6 +17,28 @@ export function toggleCollapsible(header) {
     header.classList.toggle('collapsed');
     const content = header.nextElementSibling;
     content.classList.toggle('collapsed');
+    content.inert = header.classList.contains('collapsed');
+    header.setAttribute('aria-expanded', String(!content.inert));
+}
+
+let collapsibleIndex = 0;
+export function configureCollapsibleHeader(header) {
+    const content = header.nextElementSibling;
+    if (!content || header.dataset.collapsibleReady) return;
+    header.dataset.collapsibleReady = 'true';
+    header.setAttribute('role', 'button');
+    header.tabIndex = 0;
+    if (!content.id) content.id = 'preview-content-' + ++collapsibleIndex;
+    header.setAttribute('aria-controls', content.id);
+    content.inert = header.classList.contains('collapsed');
+    header.setAttribute('aria-expanded', String(!content.inert));
+    header.addEventListener('click', () => toggleCollapsible(header));
+    header.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            header.click();
+        }
+    });
 }
 
 /**
@@ -580,9 +602,7 @@ export function renderDataOverview(containerSelector, data, characteristics, opt
     renderSummaryStatistics(summaryId, data, characteristics, '要約統計量');
 
     // 折りたたみイベントリスナーを追加
-    container.querySelectorAll('.collapsible-header').forEach(header => {
-        header.addEventListener('click', () => toggleCollapsible(header));
-    });
+    container.querySelectorAll('.collapsible-header').forEach(configureCollapsibleHeader);
 }
 // ==========================================
 // UI Generators

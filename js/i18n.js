@@ -129,6 +129,15 @@ const ENGLISH_TEXT = new Map([
     ['棒グラフ（平均値）', 'Bar chart (mean)'],
     ['箱ひげ図（観測値）', 'Box plot (observations)'],
     ['凡例を表示', 'Show legend'],
+    ['横の比率', 'Width ratio'],
+    ['縦の比率', 'Height ratio'],
+    ['この図のタイトルを編集', 'Edit the figure title'],
+    ['グラフタイトル', 'Chart title'],
+    ['X軸ラベルを編集', 'Edit the X-axis label'],
+    ['X軸ラベル', 'X-axis label'],
+    ['Y軸ラベルを編集', 'Edit the Y-axis label'],
+    ['Y軸ラベル', 'Y-axis label'],
+    ['表タイトルを編集', 'Edit the table title'],
     ['この図のタイトルを表示', 'Show figure title'],
     ['X軸ラベルを表示', 'Show X-axis label'],
     ['Y軸ラベルを表示', 'Show Y-axis label'],
@@ -426,6 +435,8 @@ const ENGLISH_TEXT = new Map([
     ,['-0.4 〜 -0.2: 弱い負の相関', '-0.4 to -0.2: weak negative correlation']
     ,['-0.7 〜 -0.4: 中程度の負の相関', '-0.7 to -0.4: moderate negative correlation']
     ,['-1.0 〜 -0.7: 強い負の相関', '-1.0 to -0.7: strong negative correlation']
+    ,['CSVの文字コードを判定できません。UTF-8で保存して読み直してください。', 'Cannot decode this CSV. Save it as UTF-8 and try again.']
+    ,['スピアマンの両側p値は、有効な組が9件以下なら全順列、10件以上ならt分布による近似で求めます。', 'Two-sided Spearman p-values use all permutations for up to 9 complete pairs and a t approximation for 10 or more.']
     ,['「*」「**」などの記号は統計的有意性を示します。', 'Symbols such as * and ** indicate statistical significance.']
     ,['**: 1%水準で有意 (p < 0.01)', '**: significant at the 1% level (p < .01)']
     ,['*: 5%水準で有意 (p < 0.05)', '*: significant at the 5% level (p < .05)']

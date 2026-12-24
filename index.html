@@ -24,13 +24,15 @@
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=20261215-review">
+    <link rel="stylesheet" href="css/style.css?v=20261225-classroom">
     <link rel="stylesheet" href="css/workflow.css?v=20261216-workflow">
+    <link rel="stylesheet" href="css/inquiry.css?v=20261216-inquiry">
 
     <script type="importmap">
         {
             "imports": {
-                "./js/utils.js": "./js/utils.js?v=20261216-workflow",
+                "./js/utils/data_input.js": "./js/utils/data_input.js?v=20261225-classroom",
+                "./js/utils.js": "./js/utils.js?v=20261225-classroom",
                 "./js/components/MultiSelect.js": "./js/components/MultiSelect.js?v=20261216-workflow",
                 "./js/analyses/anova_two_way/helpers.js": "./js/analyses/anova_two_way/helpers.js?v=20261216-brackets",
                 "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261216-workflow",
@@ -40,14 +42,17 @@
                 "./js/analyses/ttest/visualization.js": "./js/analyses/ttest/visualization.js?v=20261215-review",
                 "./js/analyses/pca/visualization.js": "./js/analyses/pca/visualization.js?v=20261215-review",
                 "./js/analyses/factor_analysis/visualization.js": "./js/analyses/factor_analysis/visualization.js?v=20261215-review",
-                "./js/analyses/text_mining/visualization.js": "./js/analyses/text_mining/visualization.js?v=20261215",
-                "./js/ai_support.js": "./js/ai_support.js?v=20260830-beginner-v5",
-                "./js/i18n.js": "./js/i18n.js?v=20261216-workflow",
+                "./js/analyses/text_mining/visualization.js": "./js/analyses/text_mining/visualization.js?v=20261225-classroom",
+                "./js/ai_support.js": "./js/ai_support.js?v=20261225-classroom",
+                "./js/ai_correlation_check.js": "./js/ai_correlation_check.js?v=20261216-correlation",
+                "./js/correlation_evidence.js": "./js/correlation_evidence.js?v=20261216-correlation",
+                "./js/i18n.js": "./js/i18n.js?v=20261225-classroom",
                 "./js/i18n_content_en.js": "./js/i18n_content_en.js?v=20261028-size-v1"
             }
         }
     </script>
-    <script type="module" src="js/main.js?v=20261216-workflow"></script>
+    <script type="module" src="js/main.js?v=20261225-classroom"></script>
+    <link rel="stylesheet" href="css/easy-suite.css?v=20261225-classroom">
 </head>
 
 <body>
@@ -196,7 +201,7 @@
     </script>
 
     <!-- メインコンテナ -->
-    <div id="main-app" style="display: none;">
+    <div id="main-app" data-suite="stat" style="display: none;">
         <!-- アプリバー -->
         <header class="hero-section">
             <div class="app-bar">
@@ -705,120 +710,120 @@
             <button onclick="backToHome()" class="btn-back">
                 <i class="fas fa-arrow-left"></i> 機能選択に戻る
             </button>
+
+            <!-- 生成AI解釈補助フローティングパネル -->
+            <div id="ai-assist-widget" class="ai-assist-widget collapsed" style="display: none;">
+                <button type="button" id="ai-assist-toggle" class="ai-assist-toggle"
+                    aria-expanded="false" aria-label="AI解釈補助を開く" title="AI解釈補助を開く">
+                    <i class="far fa-comment-dots" aria-hidden="true"></i>
+                    <strong class="ai-toggle-mark" aria-hidden="true">AI</strong>
+                    <span>AI解釈補助</span>
+                </button>
+                <div class="ai-assist-panel" role="dialog" aria-modal="false"
+                    aria-label="生成AIによる解釈の補助">
+                    <div class="ai-assist-header">
+                        <div>
+                            <h4>生成AIによる解釈の補助</h4>
+                            <p id="ai-assist-status" aria-live="polite">分析を実行後、結果の読み取りを生成できます。</p>
+                        </div>
+                        <div class="ai-header-actions">
+                            <button type="button" id="ai-clear-conversation-btn" class="ai-icon-button"
+                                aria-label="AIとの会話を消去" title="会話を消去" disabled>
+                                <i class="fas fa-rotate-left"></i>
+                            </button>
+                            <button type="button" id="ai-assist-close" class="ai-icon-button"
+                                aria-label="閉じる" title="閉じる">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ai-context-note">
+                        <strong>照合して利用:</strong>
+                        AIの説明は誤ることがあります。主要な数値・p値・効果量は画面の結果表で確認してください。
+                    </div>
+                    <div id="ai-beginner-guide"></div>
+                    <details class="ai-context-settings">
+                        <summary><i class="fas fa-sliders" aria-hidden="true"></i> AIに渡す内容と説明設定</summary>
+                        <div class="ai-context-settings-body">
+                            <label class="ai-context-field" for="ai-explanation-level">
+                                <span>説明レベル</span>
+                                <select id="ai-explanation-level">
+                                    <option value="simple">高校生向け（やさしく）</option>
+                                    <option value="standard" selected>標準</option>
+                                    <option value="detailed">研究・論文向け（詳しく）</option>
+                                </select>
+                            </label>
+                            <label class="ai-setting-toggle ai-raw-data-toggle" for="ai-include-raw-preview">
+                                <input type="checkbox" id="ai-include-raw-preview"
+                                    aria-describedby="ai-raw-data-warning"
+                                    data-visualization-control data-ai-control>
+                                <span>原データも含める（ChatGPTは先頭5行、その他は10行まで）</span>
+                            </label>
+                            <p id="ai-raw-data-warning">通常は集計結果や結果表を使います。氏名やIDなどは自動で隠しますが、見落とすことがあります。送信前に内容を確認してください。</p>
+                            <button type="button" id="ai-preview-context-btn" class="btn-ai-secondary"
+                                aria-expanded="false" aria-controls="ai-context-preview" disabled>
+                                <i class="fas fa-eye"></i> AIに渡す内容を確認
+                            </button>
+                            <div id="ai-context-preview" class="ai-context-preview" role="region"
+                                aria-label="AIへ渡す内容" hidden>
+                                <p id="ai-context-summary" class="ai-context-summary"></p>
+                                <pre id="ai-context-preview-json"></pre>
+                            </div>
+                        </div>
+                    </details>
+                    <div id="ai-assist-output" class="ai-assist-output" role="log"
+                        aria-live="polite" aria-busy="false">
+                        <div class="ai-chat-message assistant">
+                            「ChatGPTで解釈」を押すと、結果表・見るべき数値・注意点をまとめた依頼文が新しいタブのChatGPTへ渡されます。ほかのAIを使うときは「AI用テキストをコピー」し、学校や組織が承認したAIサービスへ貼り付けてください。
+                        </div>
+                    </div>
+                    <div class="ai-quick-actions" aria-label="よく使う質問">
+                        <button type="button" class="btn-ai-secondary" data-ai-question="高校生にもわかる言葉で、最初に結論を一文で示し、専門用語を短く説明しながらこの結果を解説してください。" disabled>
+                            <i class="fas fa-graduation-cap"></i> 高校生向け
+                        </button>
+                        <button type="button" class="btn-ai-secondary" data-ai-question="この結果をレポート用に200字程度でまとめてください。" disabled>
+                            <i class="fas fa-file-lines"></i> 200字で要約
+                        </button>
+                        <button type="button" class="btn-ai-secondary" data-ai-question="この分析の前提条件と注意点を優先して説明してください。" disabled>
+                            <i class="fas fa-shield-halved"></i> 前提を確認
+                        </button>
+                        <button type="button" class="btn-ai-secondary" data-ai-question="この結果を踏まえて次に行う分析や確認を提案してください。" disabled>
+                            <i class="fas fa-arrow-right"></i> 次の分析
+                        </button>
+                    </div>
+                    <div class="ai-chat-input-area">
+                        <textarea id="ai-chat-input" class="ai-chat-input" rows="2" maxlength="1200" placeholder="例: この結果をレポート用に短く書くと？ / 有意でない結果はどう説明する？"></textarea>
+                        <button type="button" id="ai-chat-send-btn" class="btn-ai-primary">
+                            <i class="fas fa-paper-plane"></i> 質問
+                        </button>
+                    </div>
+                    <div class="ai-assist-actions">
+                        <button type="button" id="ai-open-chatgpt-btn" class="btn-ai-primary" disabled title="変数を選択して分析結果が表示されると使えます">
+                            <i class="fas fa-arrow-up-right-from-square"></i> ChatGPTで解釈
+                        </button>
+                        <button type="button" id="ai-copy-context-btn" class="btn-ai-secondary" disabled title="変数を選択して分析結果が表示されるとコピーできます">
+                            <i class="fas fa-clipboard-list"></i> AI用テキストをコピー
+                        </button>
+                        <button type="button" id="ai-download-masked-csv-btn" class="btn-ai-secondary" disabled title="データを読み込むとChatGPT添付用のマスク済みCSVを保存できます">
+                            <i class="fas fa-file-csv"></i> マスク済みCSVを保存
+                        </button>
+                        <button type="button" id="ai-generate-interpretation-btn" class="btn-ai-primary">
+                            <i class="fas fa-comment-dots"></i> 解釈を生成
+                        </button>
+                        <button type="button" id="ai-cancel-request-btn" class="btn-ai-cancel" hidden>
+                            <i class="fas fa-stop"></i> 中止
+                        </button>
+                        <button type="button" id="ai-copy-interpretation-btn" class="btn-ai-secondary" disabled>
+                            <i class="fas fa-copy"></i> コピー
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- 分析エリア -->
         <div id="analysis-area" class="analysis-area" style="display: none;">
             <div id="analysis-content"></div>
-        </div>
-
-        <!-- 生成AI解釈補助フローティングパネル -->
-        <div id="ai-assist-widget" class="ai-assist-widget collapsed" style="display: none;">
-            <button type="button" id="ai-assist-toggle" class="ai-assist-toggle"
-                aria-expanded="false" aria-label="AI解釈補助を開く" title="AI解釈補助を開く">
-                <i class="far fa-comment-dots" aria-hidden="true"></i>
-                <strong class="ai-toggle-mark" aria-hidden="true">AI</strong>
-                <span>AI解釈補助</span>
-            </button>
-            <div class="ai-assist-panel" role="dialog" aria-modal="false"
-                aria-label="生成AIによる解釈の補助">
-                <div class="ai-assist-header">
-                    <div>
-                        <h4>生成AIによる解釈の補助</h4>
-                        <p id="ai-assist-status" aria-live="polite">分析を実行後、結果の読み取りを生成できます。</p>
-                    </div>
-                    <div class="ai-header-actions">
-                        <button type="button" id="ai-clear-conversation-btn" class="ai-icon-button"
-                            aria-label="AIとの会話を消去" title="会話を消去" disabled>
-                            <i class="fas fa-rotate-left"></i>
-                        </button>
-                        <button type="button" id="ai-assist-close" class="ai-icon-button"
-                            aria-label="閉じる" title="閉じる">
-                            <i class="fas fa-times"></i>
-                        </button>
-                    </div>
-                </div>
-                <div class="ai-context-note">
-                    <strong>照合して利用:</strong>
-                    AIの説明は誤ることがあります。主要な数値・p値・効果量は画面の結果表で確認してください。
-                </div>
-                <div id="ai-beginner-guide"></div>
-                <details class="ai-context-settings">
-                    <summary><i class="fas fa-sliders" aria-hidden="true"></i> AIに渡す内容と説明設定</summary>
-                    <div class="ai-context-settings-body">
-                        <label class="ai-context-field" for="ai-explanation-level">
-                            <span>説明レベル</span>
-                            <select id="ai-explanation-level">
-                                <option value="simple">高校生向け（やさしく）</option>
-                                <option value="standard" selected>標準</option>
-                                <option value="detailed">研究・論文向け（詳しく）</option>
-                            </select>
-                        </label>
-                        <label class="ai-setting-toggle ai-raw-data-toggle" for="ai-include-raw-preview">
-                            <input type="checkbox" id="ai-include-raw-preview"
-                                aria-describedby="ai-raw-data-warning"
-                                data-visualization-control data-ai-control>
-                            <span>原データも含める（ChatGPTは先頭5行、その他は10行まで）</span>
-                        </label>
-                        <p id="ai-raw-data-warning">通常は集計結果や結果表を使います。氏名やIDなどは自動で隠しますが、見落とすことがあります。送信前に内容を確認してください。</p>
-                        <button type="button" id="ai-preview-context-btn" class="btn-ai-secondary"
-                            aria-expanded="false" aria-controls="ai-context-preview" disabled>
-                            <i class="fas fa-eye"></i> AIに渡す内容を確認
-                        </button>
-                        <div id="ai-context-preview" class="ai-context-preview" role="region"
-                            aria-label="AIへ渡す内容" hidden>
-                            <p id="ai-context-summary" class="ai-context-summary"></p>
-                            <pre id="ai-context-preview-json"></pre>
-                        </div>
-                    </div>
-                </details>
-                <div id="ai-assist-output" class="ai-assist-output" role="log"
-                    aria-live="polite" aria-busy="false">
-                    <div class="ai-chat-message assistant">
-                        「ChatGPTで解釈」を押すと、結果表・見るべき数値・注意点をまとめた依頼文が新しいタブのChatGPTへ渡されます。ほかのAIを使うときは「AI用テキストをコピー」し、学校や組織が承認したAIサービスへ貼り付けてください。
-                    </div>
-                </div>
-                <div class="ai-quick-actions" aria-label="よく使う質問">
-                    <button type="button" class="btn-ai-secondary" data-ai-question="高校生にもわかる言葉で、最初に結論を一文で示し、専門用語を短く説明しながらこの結果を解説してください。" disabled>
-                        <i class="fas fa-graduation-cap"></i> 高校生向け
-                    </button>
-                    <button type="button" class="btn-ai-secondary" data-ai-question="この結果をレポート用に200字程度でまとめてください。" disabled>
-                        <i class="fas fa-file-lines"></i> 200字で要約
-                    </button>
-                    <button type="button" class="btn-ai-secondary" data-ai-question="この分析の前提条件と注意点を優先して説明してください。" disabled>
-                        <i class="fas fa-shield-halved"></i> 前提を確認
-                    </button>
-                    <button type="button" class="btn-ai-secondary" data-ai-question="この結果を踏まえて次に行う分析や確認を提案してください。" disabled>
-                        <i class="fas fa-arrow-right"></i> 次の分析
-                    </button>
-                </div>
-                <div class="ai-chat-input-area">
-                    <textarea id="ai-chat-input" class="ai-chat-input" rows="2" maxlength="1200" placeholder="例: この結果をレポート用に短く書くと？ / 有意でない結果はどう説明する？"></textarea>
-                    <button type="button" id="ai-chat-send-btn" class="btn-ai-primary">
-                        <i class="fas fa-paper-plane"></i> 質問
-                    </button>
-                </div>
-                <div class="ai-assist-actions">
-                    <button type="button" id="ai-open-chatgpt-btn" class="btn-ai-primary" disabled title="変数を選択して分析結果が表示されると使えます">
-                        <i class="fas fa-arrow-up-right-from-square"></i> ChatGPTで解釈
-                    </button>
-                    <button type="button" id="ai-copy-context-btn" class="btn-ai-secondary" disabled title="変数を選択して分析結果が表示されるとコピーできます">
-                        <i class="fas fa-clipboard-list"></i> AI用テキストをコピー
-                    </button>
-                    <button type="button" id="ai-download-masked-csv-btn" class="btn-ai-secondary" disabled title="データを読み込むとChatGPT添付用のマスク済みCSVを保存できます">
-                        <i class="fas fa-file-csv"></i> マスク済みCSVを保存
-                    </button>
-                    <button type="button" id="ai-generate-interpretation-btn" class="btn-ai-primary">
-                        <i class="fas fa-comment-dots"></i> 解釈を生成
-                    </button>
-                    <button type="button" id="ai-cancel-request-btn" class="btn-ai-cancel" hidden>
-                        <i class="fas fa-stop"></i> 中止
-                    </button>
-                    <button type="button" id="ai-copy-interpretation-btn" class="btn-ai-secondary" disabled>
-                        <i class="fas fa-copy"></i> コピー
-                    </button>
-                </div>
-            </div>
         </div>
 
         <!-- 説明・操作方法・更新履歴 -->

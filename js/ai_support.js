@@ -1,3 +1,5 @@
+import { citedCoefficients, normalizeNumberText, readCoefficient, tableReferences } from './correlation_evidence.js';
+
 export const GEMINI_PRIMARY_MODEL = 'gemini-3.7-flash';
 export const GEMINI_FALLBACK_MODEL = 'gemini-3.6-flash';
 export const GEMINI_MODEL_CHAIN = [
@@ -473,17 +475,40 @@ export function findUnsupportedKeyNumbers(payload, sourceContext) {
     });
 }
 
+// 「相関係数は0.85」のような文も照合する。目安（0.7以上、0.4から0.7など）、否定、件数は
+// 今回の係数を述べたものではないので除く。整数の係数は文末や断定表現が続く場合に限り、件数や条件と区別する。
+const COEFFICIENT_SENTENCES = [
+    /(?:\br(?:_?s)?|ρ|相関係数)(?:の値)?\s*(?:は|が)\s*([+-]?[01])(?=\s*(?:[。、,！!]|です|でした|である|だった|となった|$))/gi,
+    /\bcorrelation(?:\s+coefficient)?\s+(?:is|was|of)\s+([+-]?[01])(?=\s*(?:[.,](?!\d)|$))/gi,
+    /(?:\br(?:_?s)?|ρ|相関係数)(?:\s*\([^()\d]*\))?(?:の値)?\s*(?:は|が)?[\s,、]*(?:約|およそ)?\s*([+-]?\d*\.\d+)(?!\d|\.\d|\s*(?:以上|以下|未満|より|を超|を上回|を下回|から|~|〜|-\s*\d|(?:では|じゃ)な|なら|であれば|水準|%))/gi,
+    /(?:\bcorrelation(?:\s+coefficient)?|\br(?:_?s)?)\s+(?:is|was|of)\s+(?:about\s+)?([+-]?\d*\.\d+)(?!\d|\.\d|\s*(?:or\s+(?:more|less|higher|lower|above|below|greater)|and\s+(?:above|below)|to\b|-\s*\d))/gi
+];
+
 /**
  * Structured output guarantees valid JSON, not valid statistical claims.
  * Source: https://ai.google.dev/gemini-api/docs/structured-output#best-practices
  */
 export function findUnsupportedNumericalClaims(payload, sourceContext) {
     const sourceNumbers = extractNumericLiterals(getEvidenceSourceText(sourceContext));
-    return getInterpretationClaimFields(payload).flatMap(({ path, text }) => {
+    return getInterpretationClaimFields(payload).flatMap(({ path, text, evidence, coefficientValue }) => {
         const claimText = text.replace(/\b[TSQR]\d+\b/gi, '');
         const unsupportedNumbers = extractNumericLiterals(claimText).filter(claimed => (
             !sourceNumbers.some(source => numbersMatch(source, claimed))
         ));
+        const coefficients = evidence && citedCoefficients(evidence, sourceContext?.analysisResultTables || []);
+        if (coefficients) {
+            const normalizedClaim = normalizeNumberText(claimText);
+            const values = Array.from(normalizedClaim.matchAll(
+                /(?:\br(?:_?s)?|ρ|相関係数)\s*[=:]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))/gi
+            ), match => Number(match[1]));
+            for (const pattern of COEFFICIENT_SENTENCES) {
+                for (const match of normalizedClaim.matchAll(pattern)) values.push(Number(match[1]));
+            }
+            if (coefficientValue && readCoefficient(claimText) !== null) values.push(readCoefficient(claimText));
+            for (const value of values) {
+                if (!coefficients.includes(value) && !unsupportedNumbers.includes(value)) unsupportedNumbers.push(value);
+            }
+        }
         return unsupportedNumbers.length > 0
             ? [{ path, text, unsupportedNumbers }]
             : [];
@@ -508,8 +533,8 @@ export function findInvalidEvidenceReferences(payload, sourceContext) {
     ];
 
     return evidenceFields.filter(({ evidence }) => {
-        const references = evidence.match(/\bT\d+\b/gi) || [];
-        return !references.some(reference => allowedSourceIds.includes(reference.toUpperCase()));
+        const references = tableReferences(evidence);
+        return !references.length || references.some(reference => !allowedSourceIds.includes(reference));
     }).map(item => ({ ...item, allowedSourceIds }));
 }
 
@@ -847,13 +872,13 @@ function parseStructuredInterpretation(text) {
 function getInterpretationClaimFields(payload) {
     return [
         ...(payload?.conclusions || []).flatMap((item, index) => [
-            { path: `conclusions[${index}].claim`, text: toCleanString(item?.claim) },
-            { path: `conclusions[${index}].evidence`, text: toCleanString(item?.evidence) }
+            { path: `conclusions[${index}].claim`, text: toCleanString(item?.claim), evidence: item?.evidence },
+            { path: `conclusions[${index}].evidence`, text: toCleanString(item?.evidence), evidence: item?.evidence }
         ]),
         ...(payload?.keyNumbers || []).flatMap((item, index) => [
-            { path: `keyNumbers[${index}].value`, text: toCleanString(item?.value) },
-            { path: `keyNumbers[${index}].meaning`, text: toCleanString(item?.meaning) },
-            { path: `keyNumbers[${index}].evidence`, text: toCleanString(item?.evidence) }
+            { path: `keyNumbers[${index}].value`, text: toCleanString(item?.value), evidence: item?.evidence, coefficientValue: /相関|correlation|^r$|ρ/i.test(item?.label) },
+            { path: `keyNumbers[${index}].meaning`, text: toCleanString(item?.meaning), evidence: item?.evidence },
+            { path: `keyNumbers[${index}].evidence`, text: toCleanString(item?.evidence), evidence: item?.evidence }
         ]),
         ...(payload?.validityChecks || []).flatMap((item, index) => [
             { path: `validityChecks[${index}].detail`, text: toCleanString(item?.detail) },
@@ -887,7 +912,7 @@ function getEvidenceSourceText(sourceContext) {
 }
 
 function extractNumericLiterals(value) {
-    const matches = String(value || '').match(/[-+]?(?:\d{1,3}(?:,\d{3})+|\d+|\.\d+)(?:\.\d+)?(?:e[-+]?\d+)?/gi) || [];
+    const matches = normalizeNumberText(value).match(/[-+]?(?:\d{1,3}(?:,\d{3})+|\d+|\.\d+)(?:\.\d+)?(?:e[-+]?\d+)?/gi) || [];
     return matches
         .map(token => Number(token.replaceAll(',', '')))
         .filter(Number.isFinite);

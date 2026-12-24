@@ -122,6 +122,44 @@ function interactionResponse(text, model = 'gemini-3.7-flash') {
 }
 
 test.describe('AI support logic', () => {
+    test('checks coefficients against the cited table and pair, including reversed pairs', async ({ page }) => {
+        await page.goto('/');
+        const flags = await page.evaluate(async () => {
+            const { findUnsupportedNumericalClaims, findInvalidEvidenceReferences } = await import('/js/ai_support.js');
+            const matrix = {
+                sourceId: 'T1', caption: '相関行列',
+                headers: ['変数', '学習時間', '通学時間', '得点'],
+                rows: [
+                    ['学習時間', '1.000', '0.111', '0.620** 95%CI [0.400, 0.740]'],
+                    ['通学時間', '0.111', '1.000', '0.180'],
+                    ['得点', '0.620**', '0.180', '1.000']
+                ]
+            };
+            const source = { analysisResultTables: [
+                matrix, { sourceId: 'T2', caption: '相関行列', rows: [['学習時間', '得点', 'r = 0.18'], ['通学時間', '得点', 'r = 0.62']] },
+                { sourceId: 'T3', caption: '相関行列（論文報告用）', headers: ['Variable', '1', '2', '3'],
+                    rows: [['1. 学習時間', '-', '0.11', '0.62**'], ['2. 通学時間', '0.11', '-', '0.18'], ['3. 得点', '0.62**', '0.18', '-']] }
+            ] };
+            function check(value, evidence = '[T1] 相関行列 学習時間×得点') {
+                const payload = {
+                    conclusions: [{ claim: '学習時間と得点の相関 r = ' + value, evidence }],
+                    keyNumbers: [{ label: '学習時間と得点の相関', value, evidence }]
+                };
+                return findUnsupportedNumericalClaims(payload, source).map(item => item.path);
+            }
+            return {
+                correct: check('.620'), reversed: check('0.62', '[T1] 得点 × 学習時間'),
+                otherPair: check('0.18'), bound: check('0.400'), sign: check('−0.62'),
+                otherTable: check('0.62', '[T2] 学習時間×得点'), flat: check('0.18', '[T2] 学習時間×得点'),
+                report: check('0.62', '[T3] 学習時間×得点'), wrongReport: check('0.18', '[T3] 学習時間×得点'),
+                mixed: findInvalidEvidenceReferences({ conclusions: [{ evidence: '[T1] [T8]' }] }, source).length
+            };
+        });
+        const bad = ['conclusions[0].claim', 'keyNumbers[0].value'];
+        expect(flags).toEqual({ correct: [], reversed: [], otherPair: bad, bound: bad, sign: bad, otherTable: bad, flat: [],
+            report: [], wrongReport: bad, mixed: 1 });
+    });
+
     test('uses current stable Gemini models and supported generation settings', async ({ page }) => {
         const helperSource = fs.readFileSync(path.join(__dirname, '../js/ai_support.js'), 'utf8');
         const mainSource = fs.readFileSync(path.join(__dirname, '../js/main.js'), 'utf8');
@@ -294,6 +332,128 @@ test.describe('AI support logic', () => {
 });
 
 test.describe('AI support UI and context', () => {
+    test('lets teachers withhold only the check while keeping the same AI input and results', async ({ page }) => {
+        await page.goto('/#correlation-check=off');
+        await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+        await page.locator('#main-data-file').setInputFiles(path.join(__dirname, '../datasets/demo_all_analysis.csv'));
+        await openCorrelationResults(page);
+        await openAIPanel(page);
+        const check = page.locator('#ai-correlation-check');
+        const matrix = page.locator('#correlation-table table');
+        const before = await matrix.innerText();
+        const prompt = async () => {
+            await mockClipboard(page);
+            await page.locator('#ai-copy-context-btn').click();
+            return page.waitForFunction(() => window.__copiedText).then(handle => handle.jsonValue());
+        };
+        const without = await prompt();
+        await expect(check).toHaveCount(0);
+        await page.evaluate(() => { location.hash = ''; });
+        await expect(check).toBeVisible();
+        expect(await matrix.innerText()).toBe(before);
+        expect(await prompt()).toBe(without);
+        await page.evaluate(() => { location.hash = 'correlation-check=off'; });
+        await expect(check).toHaveCount(0);
+    });
+
+    test('shows the high school example on a phone and resets after changing the method', async ({ page }) => {
+        await page.setViewportSize({ width: 375, height: 740 });
+        await page.goto('/');
+        await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+        await page.locator('#main-data-file').setInputFiles(path.join(__dirname, '../datasets/highschool_life_demo.csv'));
+        await page.locator('.feature-card[data-analysis="correlation"]').click();
+        await selectCorrelationVariables(page, ['スマホ時間', '睡眠時間', '通学時間']);
+        await page.locator('#run-correlation-btn').click();
+        await expect(page.locator('[name="correlation-method"][value="pearson"]')).toBeChecked();
+        await expect(page.locator('#correlation-table table')).toContainText('-0.143');
+        await expect(page.locator('#correlation-table table')).toContainText('0.048');
+        await openAIPanel(page);
+        const check = page.locator('#ai-correlation-check');
+        const field = check.locator('input');
+        const feedback = check.getByRole('status');
+        const show = check.locator('button[type="button"]');
+        await check.locator('summary').click();
+        await check.locator('select').first().selectOption({ label: '睡眠時間' });
+        await check.locator('select').last().selectOption({ label: 'スマホ時間' });
+        for (const [value, expected] of [
+            ['−0.694', '信頼区間の下限'], ['-.325', '信頼区間の上限'], ['-0.54', '丸め'],
+            ['-0.53', '論文報告用'], ['-0.143', '一致しません'], ['−.535', '一致しました']
+        ]) {
+            await field.fill(value);
+            await field.press('Enter');
+            await expect(feedback).toContainText(expected);
+            await expect(feedback).toContainText('-0.535');
+            await expect(show).toBeInViewport({ ratio: 0.95 });
+        }
+        await expect.poll(() => check.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+        await show.click();
+        await page.locator('[name="correlation-method"][value="spearman"]').check();
+        await openAIPanel(page);
+        await check.locator('summary').click();
+        await expect(field).toHaveValue('');
+        await expect(feedback).toBeEmpty();
+        await check.locator('select').first().selectOption({ label: 'スマホ時間' });
+        await check.locator('select').last().selectOption({ label: '睡眠時間' });
+        await field.fill('0.000');
+        await field.press('Enter');
+        await expect(feedback).toContainText('スピアマン');
+        await expect(feedback).toContainText('-0.460');
+        await expect(page.locator('#interpretation-content')).toContainText('-0.46');
+        await expect(page.locator('#interpretation-content')).not.toContainText('-0.53');
+        await page.locator('.ai-context-settings summary').click();
+        await page.locator('#ai-preview-context-btn').click();
+        const tables = JSON.parse(await page.locator('#ai-context-preview-json').innerText()).analysisResultTables;
+        expect(tables.map(table => table.caption)).toEqual(['相関行列（スピアマン）', '相関行列（スピアマン・論文報告用）']);
+    });
+
+    test('checks a public user’s selected coefficient locally and points to the source cell', async ({ page }) => {
+        await page.goto('http://0.0.0.0:8081/');
+        await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
+        await page.locator('#main-data-file').setInputFiles(path.join(__dirname, '../datasets/demo_all_analysis.csv'));
+        await page.locator('[data-ui-mode="all"]').click();
+        await expect(page.locator('#ai-direct-controls')).toBeHidden();
+        await openCorrelationResults(page);
+        await openAIPanel(page);
+        const check = page.locator('#ai-correlation-check');
+        await check.locator('summary').click({ timeout: 4000 });
+        const output = check.getByRole('status');
+        const field = check.getByLabel('AIが示した相関係数');
+        const submit = check.getByRole('button', { name: '係数を照合' });
+        const first = check.getByLabel('1つ目の変数');
+        const second = check.getByLabel('2つ目の変数');
+        const network = [];
+        page.on('request', req => { if (['xhr', 'fetch'].includes(req.resourceType())) network.push(req.url()); });
+        await first.selectOption({ label: '数学' });
+        await second.selectOption({ label: '数学' });
+        await field.fill('0.989');
+        await submit.click();
+        await expect(output).toContainText('異なる');
+        await second.selectOption({ label: '英語' });
+        await field.fill('1.001');
+        await submit.click();
+        await expect(output).toContainText('−1');
+        await field.fill('−0.989');
+        await submit.click();
+        await expect(output).toContainText('一致しません');
+        await field.fill('０．９８９');
+        await expect(output).toBeEmpty();
+        await submit.click();
+        await expect(output).toContainText('一致しました');
+        await expect(output).toContainText('数学');
+        await expect(output).toContainText('英語');
+        await expect(output).toContainText('ピアソン');
+        await check.getByRole('button', { name: '結果表で見る' }).click();
+        await expect(page.locator('#correlation-table td:focus')).toContainText('0.989');
+        expect(network).toEqual([]);
+        await selectCorrelationVariables(page, ['理科']);
+        await expect(check).toHaveCount(0);
+        await page.locator('#run-correlation-btn').click();
+        await openAIPanel(page);
+        await check.locator('summary').click();
+        await expect(field).toHaveValue('');
+        await expect(second.locator('option')).toHaveCount(4);
+    });
+
     test('offers copying and ChatGPT without direct Gemini controls on a public-style host', async ({ page }) => {
         await page.goto('http://0.0.0.0:8081/');
         await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });

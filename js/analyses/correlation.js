@@ -1,4 +1,4 @@
-import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors } from '../utils.js';
+import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors } from '../utils.js';
 
 
 
@@ -35,85 +35,94 @@ function fisherZCI(r, n) {
     return { lower: tanh(z - margin), upper: tanh(z + margin) };
 }
 
+// For up to nine pairs, count two-sided permutations instead of using the
+// continuous t approximation. Doubled centered ranks make ties and equality exact.
+// The denominator of rho is constant for all permutations of the same ranks.
+function exactSpearmanP(xRanks, yRanks, distributions) {
+    const n = xRanks.length;
+    const x = xRanks.map(r => 2 * r - (n + 1));
+    const y = yRanks.map(r => 2 * r - (n + 1));
+    const observed = Math.abs(x.reduce((sum, value, i) => sum + value * y[i], 0));
+    x.sort((a, b) => a - b);
+    y.sort((a, b) => a - b);
+    const key = x.join(',') + '|' + y.join(',');
+    if (!distributions.has(key)) {
+        const counts = new Map();
+        // Permute indices, including tied ranks with their proper multiplicity.
+        function visit(i, used, sum) {
+            if (i === n) {
+                const score = Math.abs(sum);
+                counts.set(score, (counts.get(score) || 0) + 1);
+                return;
+            }
+            for (let j = 0; j < n; j++) {
+                const bit = 1 << j;
+                if (!(used & bit)) visit(i + 1, used | bit, sum + x[i] * y[j]);
+            }
+        }
+        visit(0, 0, 0);
+        distributions.set(key, counts);
+    }
+    let total = 0, extreme = 0;
+    for (const [score, count] of distributions.get(key)) {
+        total += count;
+        if (score >= observed) extreme += count;
+    }
+    return extreme / total;
+}
+
 // 相関マトリックスの計算（ピアソン・スピアマン両方、95%信頼区間付き）
 // options.useListwise === true のときは欠損がある行を除いた上で全変数に同じNで計算（因子分析・PCA用）
 export function calculateCorrelationMatrix(variables, currentData, options = {}) {
-    const useListwise = options.useListwise === true;
-    const data = useListwise
-        ? currentData.filter(row => variables.every(v => {
-            const val = row[v];
-            return val != null && !isNaN(val);
-        }))
-        : currentData;
-
+    const rows = currentData.map(row => variables.map(name => toNumericCell(row[name])));
+    const data = options.useListwise ? rows.filter(row => row.every(Number.isFinite)) : rows;
     const N = variables.length;
-    const matrix = Array(N).fill(0).map(() => Array(N).fill(0));
-    const pValues = Array(N).fill(0).map(() => Array(N).fill(0));
-    const matrixSpearman = Array(N).fill(0).map(() => Array(N).fill(0));
-    const pValuesSpearman = Array(N).fill(0).map(() => Array(N).fill(0));
-    const nValues = Array(N).fill(0).map(() => Array(N).fill(0));
-    const ciLower = Array(N).fill(0).map(() => Array(N).fill(0));
-    const ciUpper = Array(N).fill(0).map(() => Array(N).fill(0));
-    const ciLowerSpearman = Array(N).fill(0).map(() => Array(N).fill(0));
-    const ciUpperSpearman = Array(N).fill(0).map(() => Array(N).fill(0));
+    // 計算できない係数・検定しない対角成分は 0（有意）と区別する。
+    const emptyMatrix = () => Array.from({ length: N }, () => Array(N).fill(NaN));
+    const matrix = emptyMatrix();
+    const pValues = emptyMatrix();
+    const matrixSpearman = emptyMatrix();
+    const pValuesSpearman = emptyMatrix();
+    const nValues = emptyMatrix();
+    const ciLower = emptyMatrix();
+    const ciUpper = emptyMatrix();
+    const ciLowerSpearman = emptyMatrix();
+    const ciUpperSpearman = emptyMatrix();
 
-    function setPValue(r, numPairs, pValMatrix, i, j) {
-        if (Math.abs(r) === 1) {
-            pValMatrix[i][j] = pValMatrix[j][i] = 0;
-        } else {
-            const t = r * Math.sqrt((numPairs - 2) / (1 - r * r));
-            const df = numPairs - 2;
-            const p = jStat.studentt.cdf(-Math.abs(t), df) * 2;
-            pValMatrix[i][j] = pValMatrix[j][i] = p;
-        }
+    const distributions = new Map();
+    function setPair(i, j, x, y, coefficients, probabilities, lower, upper, ranked = false) {
+        const raw = jStat.corrcoeff(x, y);
+        if (!Number.isFinite(raw)) return;
+        const r = Math.max(-1, Math.min(1, raw));
+        const df = x.length - 2;
+        const p = ranked && x.length <= 9
+            ? exactSpearmanP(x, y, distributions)
+            : Math.abs(r) === 1 ? 0 : 2 * jStat.studentt.cdf(-Math.abs(r) * Math.sqrt(df / (1 - r * r)), df);
+        const ci = fisherZCI(r, x.length);
+        coefficients[i][j] = coefficients[j][i] = r;
+        probabilities[i][j] = probabilities[j][i] = p;
+        lower[i][j] = lower[j][i] = ci.lower;
+        upper[i][j] = upper[j][i] = ci.upper;
     }
 
     for (let i = 0; i < N; i++) {
         for (let j = i; j < N; j++) {
+            const x = [];
+            const y = [];
+            for (const row of data) {
+                if (!Number.isFinite(row[i]) || !Number.isFinite(row[j])) continue;
+                x.push(row[i]);
+                y.push(row[j]);
+            }
+            nValues[i][j] = nValues[j][i] = x.length;
+            // 列全体では値に違いがあっても、両方に値がある行だけだと定数になる場合がある。
+            if (x.length < 3 || !x.some(v => v !== x[0]) || !y.some(v => v !== y[0])) continue;
             if (i === j) {
                 matrix[i][j] = matrixSpearman[i][j] = 1;
-                pValues[i][j] = pValuesSpearman[i][j] = 0;
-                ciLower[i][j] = ciUpper[i][j] = ciLowerSpearman[i][j] = ciUpperSpearman[i][j] = 1;
-                nValues[i][j] = useListwise ? data.length : data.map(r => r[variables[i]]).filter(v => v != null && !isNaN(v)).length;
                 continue;
             }
-
-            const var1 = variables[i];
-            const var2 = variables[j];
-
-            const pairs = data
-                .map(r => ({ x: r[var1], y: r[var2] }))
-                .filter(p => p.x != null && !isNaN(p.x) && p.y != null && !isNaN(p.y));
-
-            const numPairs = pairs.length;
-            nValues[i][j] = nValues[j][i] = numPairs;
-
-            if (numPairs < 3) {
-                matrix[i][j] = matrix[j][i] = NaN;
-                pValues[i][j] = pValues[j][i] = NaN;
-                matrixSpearman[i][j] = matrixSpearman[j][i] = NaN;
-                pValuesSpearman[i][j] = pValuesSpearman[j][i] = NaN;
-                ciLower[i][j] = ciUpper[i][j] = ciLower[j][i] = ciUpper[j][i] = NaN;
-                ciLowerSpearman[i][j] = ciUpperSpearman[i][j] = ciLowerSpearman[j][i] = ciUpperSpearman[j][i] = NaN;
-            } else {
-                const x = pairs.map(p => p.x);
-                const y = pairs.map(p => p.y);
-                const rPearson = jStat.corrcoeff(x, y);
-                matrix[i][j] = matrix[j][i] = rPearson;
-                setPValue(rPearson, numPairs, pValues, i, j);
-                const pearsonCI = fisherZCI(rPearson, numPairs);
-                ciLower[i][j] = ciLower[j][i] = pearsonCI.lower;
-                ciUpper[i][j] = ciUpper[j][i] = pearsonCI.upper;
-
-                const rx = rankData(x);
-                const ry = rankData(y);
-                const rSpearman = jStat.corrcoeff(rx, ry);
-                matrixSpearman[i][j] = matrixSpearman[j][i] = rSpearman;
-                setPValue(rSpearman, numPairs, pValuesSpearman, i, j);
-                const spearmanCI = fisherZCI(rSpearman, numPairs);
-                ciLowerSpearman[i][j] = ciLowerSpearman[j][i] = spearmanCI.lower;
-                ciUpperSpearman[i][j] = ciUpperSpearman[j][i] = spearmanCI.upper;
-            }
+            setPair(i, j, x, y, matrix, pValues, ciLower, ciUpper);
+            setPair(i, j, rankData(x), rankData(y), matrixSpearman, pValuesSpearman, ciLowerSpearman, ciUpperSpearman, true);
         }
     }
     return {
@@ -177,6 +186,8 @@ function renderCorrelationByMethod(selectedVars, currentData, matrixData) {
 
     const corrTableHtml = createCorrelationTable(selectedVars, matrix, pValues, nValues, ciLower, ciUpper, methodLabel);
     document.getElementById('correlation-table').innerHTML = corrTableHtml;
+    renderCorrelationInterpretation(selectedVars, matrix, pValues);
+    document.getElementById('analysis-results').style.display = 'block';
 
     plotHeatmap(selectedVars, matrix, methodLabel);
     plotScatterMatrix(selectedVars, currentData, { ...matrixData, matrix, pValues });
@@ -206,60 +217,12 @@ function renderCorrelationByMethod(selectedVars, currentData, matrixData) {
     const noteAPA = `†<em>p</em> < .10. *<em>p</em> < .05. **<em>p</em> < .01.`;
     document.getElementById('reporting-table-container-corr').innerHTML =
         generateAPATableHtml('corr-apa-table', `Table 1. ${methodLabel} Correlation Matrix`, headersAPA, rowsAPA, noteAPA);
+    document.getElementById('correlation-method-selector')?.dispatchEvent(new CustomEvent('easystat:correlationresult', {
+        detail: { methodKey: currentCorrelationMethod, vars: selectedVars, nValues }
+    }));
 }
 
-// 相関分析の実行
-function runCorrelationAnalysis(currentData) {
-    const varsSelect = document.getElementById('correlation-vars');
-    const selectedVars = varsSelect ? Array.from(varsSelect.selectedOptions).map(o => o.value) : [];
-
-    if (selectedVars.length < 2) {
-        alert('少なくとも2つの変数を選択してください。');
-        return;
-    }
-
-    const invalidColumns = selectedVars.filter(variable => {
-        const values = currentData
-            .map(row => row[variable])
-            .filter(value => value != null && value !== '' && Number.isFinite(Number(value)))
-            .map(Number);
-        return values.length < 3 || jStat.stdev(values, true) === 0;
-    });
-    if (invalidColumns.length > 0) {
-        alert(`相関係数を計算できない変数があります（有効値3件未満、または分散0）: ${invalidColumns.join(', ')}`);
-        return;
-    }
-
-    const insufficientPairs = [];
-    for (let i = 0; i < selectedVars.length; i++) {
-        for (let j = i + 1; j < selectedVars.length; j++) {
-            const pairCount = currentData.filter(row => (
-                row[selectedVars[i]] != null
-                && row[selectedVars[i]] !== ''
-                && Number.isFinite(Number(row[selectedVars[i]]))
-                && row[selectedVars[j]] != null
-                && row[selectedVars[j]] !== ''
-                && Number.isFinite(Number(row[selectedVars[j]]))
-            )).length;
-            if (pairCount < 3) insufficientPairs.push(`${selectedVars[i]} × ${selectedVars[j]}`);
-        }
-    }
-    if (insufficientPairs.length > 0) {
-        alert(`同時に有効なデータが3件未満の組み合わせがあります: ${insufficientPairs.join(', ')}`);
-        return;
-    }
-
-    const matrixData = calculateCorrelationMatrix(selectedVars, currentData);
-    const { matrix, pValues, ciLower, ciUpper } = getActiveMatrixAndCI(matrixData);
-    const nValuesArr = matrixData.nValues;
-
-    lastCorrelationState = { matrixData, selectedVars, currentData };
-    ensureMethodSelector();
-
-    const methodLabel = currentCorrelationMethod === 'spearman' ? 'スピアマン' : 'ピアソン';
-    const corrTableHtml = createCorrelationTable(selectedVars, matrix, pValues, nValuesArr, ciLower, ciUpper, methodLabel);
-    document.getElementById('correlation-table').innerHTML = corrTableHtml;
-
+function renderCorrelationInterpretation(selectedVars, matrix, pValues) {
     // Interpretation Section
     let interpretationHtml = '<ul style="list-style-type: disc; padding-left: 1.5rem; line-height: 1.6;">';
     let significantCount = 0;
@@ -308,37 +271,50 @@ function runCorrelationAnalysis(currentData) {
         else resultsContainer.appendChild(interpSection);
     }
     document.getElementById('interpretation-content').innerHTML = interpretationHtml;
+}
 
-    document.getElementById('analysis-results').style.display = 'block';
+// 相関分析の実行
+function runCorrelationAnalysis(currentData) {
+    const varsSelect = document.getElementById('correlation-vars');
+    const selectedVars = varsSelect ? Array.from(varsSelect.selectedOptions).map(o => o.value) : [];
 
-    plotHeatmap(selectedVars, matrix, methodLabel);
-    plotScatterMatrix(selectedVars, currentData, { ...matrixData, matrix, pValues });
+    lastCorrelationState = null;
+    document.getElementById('analysis-results').style.display = 'none';
+    if (selectedVars.length < 2) {
+        alert('少なくとも2つの変数を選択してください。');
+        return;
+    }
 
-    const headersAPA = ["Variable", ...selectedVars.map((_, i) => `${i + 1}`)];
-    const rowsAPA = selectedVars.map((varName, i) => {
-        const row = [`${i + 1}. ${varName}`];
-        for (let j = 0; j < selectedVars.length; j++) {
-            if (j === i) {
-                row.push('-');
-            } else {
-                let r = matrix[i][j];
-                if (isNaN(r)) {
-                    row.push('NaN');
-                } else {
-                    let rText = r.toFixed(2);
-                    const p = pValues[i][j];
-                    if (p < 0.01) rText += '**';
-                    else if (p < 0.05) rText += '*';
-                    else if (p < 0.1) rText += '†';
-                    row.push(rText);
-                }
+    const matrixData = calculateCorrelationMatrix(selectedVars, currentData);
+    const invalidColumns = selectedVars.filter((_, i) => !Number.isFinite(matrixData.matrix[i][i]));
+    if (invalidColumns.length > 0) {
+        alert(`相関係数を計算できない変数があります（有効値3件未満、または分散0）: ${invalidColumns.join(', ')}`);
+        return;
+    }
+
+    const insufficientPairs = [];
+    const undefinedPairs = [];
+    for (let i = 0; i < selectedVars.length; i++) {
+        for (let j = i + 1; j < selectedVars.length; j++) {
+            const pair = `${selectedVars[i]} × ${selectedVars[j]}`;
+            if (matrixData.nValues[i][j] < 3) insufficientPairs.push(pair);
+            else if (!Number.isFinite(matrixData.matrix[i][j]) || !Number.isFinite(matrixData.matrixSpearman[i][j])) {
+                undefinedPairs.push(pair);
             }
         }
-        return row;
-    });
-    const noteAPA = `†<em>p</em> < .10. *<em>p</em> < .05. **<em>p</em> < .01.`;
-    document.getElementById('reporting-table-container-corr').innerHTML =
-        generateAPATableHtml('corr-apa-table', `Table 1. ${methodLabel} Correlation Matrix`, headersAPA, rowsAPA, noteAPA);
+    }
+    if (insufficientPairs.length > 0) {
+        alert(`同時に有効なデータが3件未満の組み合わせがあります: ${insufficientPairs.join(', ')}`);
+        return;
+    }
+    if (undefinedPairs.length > 0) {
+        alert(`両方に値がある行では相関係数を計算できません。すべて同じ値の列（分散0）や、極端に大きな値がないか確認してください。対象: ${undefinedPairs.join(', ')}`);
+        return;
+    }
+
+    lastCorrelationState = { matrixData, selectedVars, currentData };
+    ensureMethodSelector();
+    renderCorrelationByMethod(selectedVars, currentData, matrixData);
 
     const controlsContainer = document.getElementById('visualization-controls-container');
     controlsContainer.innerHTML = '';
@@ -418,6 +394,7 @@ function createCorrelationTable(variables, matrix, pValues, nValues, ciLower, ci
                 <li style="margin-bottom: 0.5rem;"><strong>-0.7 〜 -0.4</strong>: 中程度の負の相関</li>
                 <li style="margin-bottom: 0.5rem;"><strong>-1.0 〜 -0.7</strong>: 強い負の相関</li>
                 <li style="margin-top: 1rem; border-top: 1px solid #e2e8f0; padding-top: 1rem;">
+                    ${methodLabel === 'スピアマン' ? '<p>スピアマンの両側p値は、有効な組が9件以下なら全順列、10件以上ならt分布による近似で求めます。</p>' : ''}
                     「*」「**」などの記号は統計的有意性を示します。<br>
                     <strong>**</strong>: 1%水準で有意 (p < 0.01)<br>
                     <strong>*</strong>: 5%水準で有意 (p < 0.05)<br>
@@ -499,8 +476,11 @@ function plotHeatmap(variables, matrix, methodLabel) {
 }
 
 function plotScatterMatrix(variables, currentData, matrixData) {
-    // データの準備（最大1000件に制限）
-    const plotData = currentData.slice(0, 1000);
+    // Share each complete column across traces. Never drop the end of the dataset.
+    const columns = new Map(variables.map(name => [name, currentData.map(row => {
+        const value = toNumericCell(row[name]);
+        return Number.isFinite(value) ? value : null;
+    })]));
     const n = variables.length;
 
     // 相関行列の計算（テキスト表示用）
@@ -584,7 +564,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
             if (i === j) {
                 // 対角線：ヒストグラム
                 traces.push({
-                    x: plotData.map(row => row[varRow]),
+                    x: columns.get(varRow),
                     type: 'histogram',
                     xaxis: xaxis,
                     yaxis: yaxis,
@@ -635,8 +615,8 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                 // 左下：散布図
 
                 traces.push({
-                    x: plotData.map(row => row[varCol]),
-                    y: plotData.map(row => row[varRow]),
+                    x: columns.get(varCol),
+                    y: columns.get(varRow),
                     mode: 'markers',
                     type: 'scatter',
                     xaxis: xaxis,
@@ -646,8 +626,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                         color: academicColors.primary,
                         opacity: 0.6
                     },
-                    hoverinfo: 'text',
-                    text: plotData.map((_, idx) => `${varCol}: ${plotData[idx][varCol]}<br>${varRow}: ${plotData[idx][varRow]}`)
+                    hovertemplate: `${varCol}: %{x}<br>${varRow}: %{y}<extra></extra>`
                 });
             }
         }
@@ -726,7 +705,7 @@ export function render(container, currentData, characteristics) {
                 <div class="collapsible-content collapsed">
                     <div class="note">
                         <strong><i class="fas fa-lightbulb"></i> 相関分析 (Correlation Analysis) とは？</strong>
-                        <p>「身長が高いほど体重も重いか？」のように、2つの数値データの間に直線的な関係（一方が増えればもう一方も増える/減る）があるかを調べる分析です。</p>
+                        <p>2つの数値の関係を調べます。ピアソンでは値の直線的な関係を、スピアマンでは順位を使って単調な関係を調べます。</p>
                     </div>
                     <h4>どういう時に使うの？</h4>
                     <ul>
@@ -735,23 +714,9 @@ export function render(container, currentData, characteristics) {
                     </ul>
                     <h4>結果の読み方</h4>
                     <ul>
-                        <li><strong>相関係数 (r):</strong> 関係の「強さ」と「向き」を表します（-1から+1）。
-                            <ul>
-                                <li>0.7以上: 強い正の相関（かなり関係がある）</li>
-                                <li>0付近: 関係がない</li>
-                                <li>-0.7以下: 強い負の相関（逆の関係がある）</li>
-                            </ul>
-                        </li>
-                    </ul>
-                    <h4>結果の読み方</h4>
-                    <ul>
-                        <li><strong>相関係数 (r):</strong> -1から+1の範囲の値をとります。
-                            <ul>
-                                <li><strong>0.7 〜 1.0</strong>: 強い正の相関（一方が増ともう一方も強く増える）</li>
-                                <li><strong>-0.7 〜 -1.0</strong>: 強い負の相関（一方が増えるともう一方は強く減る）</li>
-                                <li><strong>0付近:</strong> 相関なし（関係性が見られない）</li>
-                            </ul>
-                        </li>
+                        <li>相関係数は −1 から +1 の範囲で、正なら一方が増えると他方も増え、負なら他方は減る傾向を示します。</li>
+                        <li>0に近くても、U字型などの関係は残ることがあります。散布図で点の並びと外れ値を確認しましょう。</li>
+                        <li>相関だけで原因と結果は判断できません。対角線は同じ変数どうしなので、有意性の検定はしません。</li>
                     </ul>
                 </div>
             </div>
@@ -767,7 +732,7 @@ export function render(container, currentData, characteristics) {
                         <strong><i class="fas fa-check-circle"></i> 実装ロジックの検証</strong>
                         <ul>
                             <li><strong>ピアソン:</strong> 積率相関係数 \( r = \frac{\sum(x - \bar{x})(y - \bar{y})}{\sqrt{\sum(x-\bar{x})^2 \sum(y-\bar{y})^2}} \)。無相関検定: \( t = \frac{r\sqrt{n-2}}{\sqrt{1-r^2}} \) (df = n-2)。</li>
-                            <li><strong>スピアマン:</strong> 順位相関。データを順位に変換し、順位についてピアソン r を計算。</li>
+                            <li><strong>スピアマン:</strong> 順位相関。データを順位に変換し、同じ値には平均順位を使い、順位についてピアソン r を計算。p値と信頼区間は近似です。</li>
                             <li><strong>95%信頼区間:</strong> Fisher z 変換。\( z = 0.5\ln\frac{1+r}{1-r} \), \( \mathrm{SE} = 1/\sqrt{n-3} \), CI = \( \tanh(z \pm 1.96\,\mathrm{SE}) \)。</li>
                             <li>※ ペアワイズ削除（各変数ペアごとに欠損値を除外）を適用しています。</li>
                         </ul>

@@ -1,9 +1,12 @@
 // ==========================================
 // Imports
 // ==========================================
-import { showError, escapeHtml, isMissingCell, showLoadingMessage, hideLoadingMessage, toggleCollapsible, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
+import { showError, escapeHtml, isMissingCell, toNumericCell, showLoadingMessage, hideLoadingMessage, configureCollapsibleHeader, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
+import { isIntegerCode, readFirstWorksheet, decodeCsv } from './utils/data_input.js';
 import { loadScriptOnce } from './resource_loader.js';
 import { copyTextToClipboard, openChatGPT } from './chatgpt_handoff.js';
+import { correlationMethodLabel, updateCorrelationCheck } from './ai_correlation_check.js';
+import { installLessonMode } from './lesson_mode.js?v=20261216-inquiry';
 import { initGuidedMode, refreshGuidedMode, applyGuidedAnalysis } from './guided/guided_mode.js';
 import { buildAnalysisRationale, getResearchPurpose, installResearchPurposeField } from './ai_research_context.js';
 import { addProtectedTerms, getLocale, initializeI18n, registerBilingualHtml, setProtectedTerms, translateText } from './i18n.js';
@@ -963,6 +966,23 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeTabularGrid();
     setupEventListeners();
     setupAISupport();
+    lesson = installLessonMode({
+        methods: () => Array.from(featureGrid.querySelectorAll('.feature-card[data-analysis]:not(.disabled)'),
+            card => ({ key: card.dataset.analysis, title: getAnalysisTitle(card.dataset.analysis) })),
+        openMethod: (type, inquiryPlan) => {
+            aiAssistClose?.click();
+            return showAnalysisView(type, { inquiryPlan });
+        },
+        readResult() {
+            if (!hasAIContextReady()) return null;
+            const purpose = getResearchPurpose();
+            return {
+                id: JSON.stringify([viewVersion, computeAIResultFingerprint(), purpose]),
+                title: getAnalysisTitle(currentAnalysisType), purpose,
+                tables: extractAnalysisResultTables()
+            };
+        }
+    });
 });
 
 // ==========================================
@@ -1044,9 +1064,7 @@ function setupEventListeners() {
         });
     });
 
-    document.querySelectorAll('.collapsible-header').forEach(header => {
-        header.addEventListener('click', () => toggleCollapsible(header));
-    });
+    document.querySelectorAll('.collapsible-header').forEach(configureCollapsibleHeader);
 
     // 分析カードクリック時のデータ未ロードチェック
     featureGrid.addEventListener('click', (event) => {
@@ -1722,8 +1740,7 @@ export function parseTabularText(value) {
 }
 
 function readFirstSheet(source, options) {
-    const workbook = XLSX.read(source, options);
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const sheet = readFirstWorksheet(source, options);
     const rows = XLSX.utils.sheet_to_json(sheet, {
         header: 1, raw: true, defval: null, blankrows: false
     });
@@ -1793,7 +1810,7 @@ async function loadDataSource(name, getSource) {
     try {
         const source = await getSource();
         const csv = /\.csv$/i.test(name);
-        const input = csv ? await source.text() : await source.arrayBuffer();
+        const input = csv ? decodeCsv(await source.arrayBuffer()) : await source.arrayBuffer();
         if (request !== dataRequest) return;
         const parsed = readFirstSheet(input, csv ? { type: 'string', raw: true } : { type: 'array' });
         processData(name, parsed.data);
@@ -1807,6 +1824,7 @@ async function loadDataSource(name, getSource) {
 }
 
 function processData(fileName, jsonData) {
+    lesson?.reset();
     dataRequest++; // 表入力などが完了した後に、前の読み込み結果を反映しない。
     currentData = jsonData;
 
@@ -1844,7 +1862,11 @@ function analyzeDataCharacteristics(data) {
         const values = data.map(row => row[col]).filter(val => val != null);
         if (values.length === 0) return;
 
-        const isNumeric = values.every(val => typeof val === 'number' || (typeof val === 'string' && val.trim() !== '' && Number.isFinite(Number(val))));
+        // ゼロ埋めされた整数は「01」と「1」を別のコードとして残す。0 や 0.5 は数値。
+        const isNumeric = values.every(val =>
+            Number.isFinite(val) || (typeof val === 'string' && val.trim() !== ''
+                && !isIntegerCode(val) && Number.isFinite(Number(val)))
+        );
 
         if (isNumeric) {
             characteristics.numericColumns.push(col);
@@ -1862,7 +1884,11 @@ function analyzeDataCharacteristics(data) {
                 characteristics.categoricalColumns.push(col);
             }
         } else {
-            const uniqueValues = new Set(values);
+            // Excelでは同じ群に数値の1と文字の「1」が混ざる。文字にそろえ、「01」は別のコードとして残す。
+            data.forEach(row => {
+                if (Number.isFinite(row[col])) row[col] = String(row[col]);
+            });
+            const uniqueValues = new Set(data.map(row => row[col]).filter(value => value != null));
             const stringValues = values.map(value => String(value).trim());
             const uniqueRatio = uniqueValues.size / values.length;
             const averageLength = stringValues.reduce((sum, value) => sum + value.length, 0) / stringValues.length;
@@ -1966,11 +1992,13 @@ function disableCard(card) {
     card.onclick = null;
 }
 
+let lesson;
 let viewVersion = 0;
 let editors = null;
 let returnTarget = null;
 
-function clearAnalysis() {
+function clearAnalysis(inquiryPlan) {
+    lesson?.setPlan(inquiryPlan);
     disconnectResultExplanationObserver();
     editors?.disconnect();
     editors = null;
@@ -2021,7 +2049,7 @@ async function showAnalysisView(analysisType, options = {}) {
     const analysisArea = document.getElementById('analysis-area');
     const analysisContent = document.getElementById('analysis-content');
 
-    clearAnalysis();
+    clearAnalysis(options.inquiryPlan);
     analysisContent.innerHTML = '<div class="loading" role="status"><i class="fas fa-spinner fa-spin"></i> 分析モジュールを読み込み中...</div>';
 
     analysisHeader.style.display = 'flex';
@@ -3140,6 +3168,7 @@ function setupAISupport() {
         updateAIAssistVisibility();
     });
 
+    window.addEventListener('hashchange', updateAIAssistStatus);
     aiAssistToggle?.addEventListener('click', () => {
         aiAssistWidget.classList.remove('collapsed');
         aiAssistToggle.setAttribute('aria-expanded', 'true');
@@ -3370,6 +3399,13 @@ function updateAIAssistStatus() {
     const english = getLocale() === 'en';
     aiAssistOutput?.setAttribute('aria-busy', String(aiState.isGenerating));
     const canUseContext = hasAIContextReady();
+    lesson?.setReady(canUseContext);
+    // The lesson link changes only the interactive check, never the results or prompt.
+    const showCheck = canUseContext && currentAnalysisType === 'correlation' && location.hash !== '#correlation-check=off';
+    updateCorrelationCheck(
+        showCheck ? document.querySelector('#correlation-table table') : null,
+        english, aiAssistOutput, () => aiAssistClose?.click()
+    );
     const waitingMessage = getAIContextWaitingMessage();
     const contextMessage = aiState.resultsStale
         ? (english
@@ -4481,6 +4517,7 @@ Length and structure:
 
 Rules:
 - Begin every conclusion and key-value evidence field with the matching result-table sourceId, such as [T1], then give the table name, row, variable, and statistic
+- For correlations, cite one pair per item as [T1] Correlation matrix, A × B. Use the column names and signed coefficient exactly as displayed. Keep the interval separate.
 - Begin with the most important result, not a generic explanation of the analysis method
 - Include the important numerical values shown in the result
 - Do not treat legends or benchmark descriptions as if they were observed results
@@ -4500,7 +4537,7 @@ Rules:
 - Retain formal statistic names even for beginners, and never redefine a p value as "the probability that this result happened by chance"
 - The first conclusion must answer the investigation question in one sentence before explaining the method
 - researchPurpose is the user's own research purpose. When it is provided, answer it directly; if the analysis does not fit the purpose (wrong comparison, variables, or method), say so
-- Use analysis.rationale to explain what the analysis was for and why this method was chosen; when assumptionChecks exist, briefly cite the normality or expected-count results that decided the method
+- Use analysis.rationale to explain what the analysis was for and why this method was chosen; cite the relevant assumptionChecks, using complete pair counts and the chosen relationship for correlations
 - Base "What to do next" on researchPurpose, datasetOverview, and availableEasyStatFeatures: propose only analyses that exist in availableEasyStatFeatures (never suggest unimplemented methods), naming concrete columns from datasetOverview.columns (including unused ones) and the exact easyStat feature name
 - For every next step, avoid vague advice such as "consider another analysis"; specify the table, graph, setting, or data field and a decision criterion
 - If a JSON Schema is supplied, follow it exactly and use Checked, Needs attention, or Not available from this screen for validityChecks.status
@@ -4543,6 +4580,7 @@ analysisSpecificFocusを先に点検してから文章を作成してくださ�
 
 制約:
 - 各結論・重要数値の根拠は、対応する結果表のsourceId（[T1]など）から書き始め、その後に表名、行名、変数名、統計量を書く
+- 相関係数は1項目に1組とし、根拠に「[T1] 相関行列 A × B」の形で表の変数名を記す。係数は符号と桁数を表に合わせ、信頼区間と区別する
 - 「この分析は何を調べるものです」のような分析手法の一般説明で始めない
 - 表から読み取れる最も重要な結果を優先し、数値を必ず含める
 - 「相関係数の解釈」などの凡例・目安は、今回の結果そのものではないので主な根拠にしない
@@ -4562,7 +4600,7 @@ analysisSpecificFocusを先に点検してから文章を作成してくださ�
 - 初学者向けでも正式な統計量は残し、p値を「今回の結果が偶然だった確率」と言い換えない
 - 1つ目の結論は、分析方法の説明より先に探究の問いへ1文で答える
 - researchPurposeは利用者が書いた研究の目的・問いである。書かれている場合は、その問いへの答えとして結論を書く。分析の比較対象・変数・手法が目的に合っていない場合は、そのことを指摘する
-- analysis.rationaleを使い、何のためにどの分析をなぜ選んだかを踏まえて説明する。assumptionChecksがある場合は、手法を決めた正規性の検定や期待度数の結果に短く触れる
+- analysis.rationaleを使い、何のためにどの分析をなぜ選んだかを踏まえて説明する。assumptionChecksにある確認結果に短く触れる。相関では調べたい関係と各組の有効件数を使う
 - 「次にすること」はresearchPurpose、datasetOverview、availableEasyStatFeaturesに基づき、必ずavailableEasyStatFeaturesに含まれるeasyStatの実装済み機能だけを提案し（未実装の手法は提案しない）、datasetOverview.columnsの具体的な列名（今回使っていない列を含む）とeasyStatの機能名で示す
 - 「追加分析を検討する」のような曖昧な提案を避け、表・グラフ・設定・データ列のどこを見るかと判断条件を示す
 - JSON Schemaが指定されている場合はその形式に厳密に従う
@@ -4900,7 +4938,7 @@ function createAIDataQualityChecks(data, characteristics, resultTables = [], rel
     const numericColumns = (characteristics?.numericColumns || [])
         .filter(column => relevantSet.size === 0 || relevantSet.has(column));
     numericColumns.forEach(col => {
-        const values = data.map(row => Number(row[col])).filter(Number.isFinite);
+        const values = data.map(row => toNumericCell(row[col])).filter(Number.isFinite);
         const unique = new Set(values).size;
         if (values.length > 0 && unique <= 1) {
             checks.push({
@@ -4910,7 +4948,7 @@ function createAIDataQualityChecks(data, characteristics, resultTables = [], rel
             });
         }
 
-        const missingRate = 1 - (values.length / rows);
+        const missingRate = (rows - values.length) / rows;
         if (missingRate >= 0.2) {
             checks.push({
                 level: 'warning',
@@ -5114,7 +5152,7 @@ function createAISummaryStatistics(
     });
 
     const numeric = (characteristics.numericColumns || []).filter(isRelevant).map(col => {
-        const values = data.map(row => Number(row[col])).filter(Number.isFinite);
+        const values = data.map(row => toNumericCell(row[col])).filter(Number.isFinite);
         if (sensitiveSet.has(col)) return redactedSummary(col, values);
         return {
             variable: col,
@@ -5129,7 +5167,7 @@ function createAISummaryStatistics(
     });
 
     const categorical = (characteristics.categoricalColumns || []).filter(isRelevant).map(col => {
-        const values = data.map(row => row[col]).filter(v => v != null && String(v).trim() !== '');
+        const values = data.map(row => row[col]).filter(v => !isMissingValue(v));
         if (sensitiveSet.has(col)) return redactedSummary(col, values);
         return {
             variable: col,
@@ -5144,7 +5182,7 @@ function createAISummaryStatistics(
     });
 
     const text = (characteristics.textColumns || []).filter(isRelevant).map(col => {
-        const values = data.map(row => row[col]).filter(v => v != null && String(v).trim() !== '').map(String);
+        const values = data.map(row => row[col]).filter(v => !isMissingValue(v)).map(String);
         if (sensitiveSet.has(col)) return redactedSummary(col, values);
         return {
             variable: col,
@@ -5225,7 +5263,15 @@ function extractAnalysisResultTables() {
         .filter(table => !isExcludedAIResultTable(table))
         .slice(0, 8)
         .map((table, index) => {
-            const caption = getNearestHeading(table) || `結果表${index + 1}`;
+            let caption = getNearestHeading(table) || `結果表${index + 1}`;
+            if (table.closest('#correlation-table, #reporting-table-container-corr')) {
+                const english = getLocale() === 'en';
+                const method = correlationMethodLabel(english);
+                const report = table.closest('#reporting-table-container-corr');
+                caption = english
+                    ? `${method} correlation matrix${report ? ' (report)' : ''}`
+                    : `相関行列（${method}${report ? '・論文報告用' : ''}）`;
+            }
             const headers = Array.from(table.querySelectorAll('thead th'))
                 .map(cell => truncateText(getReadableText(cell), 500))
                 .filter(Boolean);
@@ -5454,7 +5500,7 @@ function truncateText(text, maxLength) {
 }
 
 function isMissingValue(value) {
-    return value == null || String(value).trim() === '';
+    return isMissingCell(value) || (typeof value === 'number' && !Number.isFinite(value));
 }
 
 function countIqrOutliers(values) {

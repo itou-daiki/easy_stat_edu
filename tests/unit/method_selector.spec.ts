@@ -83,13 +83,19 @@ test.describe('method selector (beginner mode)', () => {
         expect(result.r3).toEqual(['rm_anova', 3, { mode: 'repeated', vars: ['t1', 't2', 't3'] }]);
     });
 
-    test('correlation chooses Pearson or Spearman', async ({ page }) => {
+    test('correlation follows the chosen goal independently of marginal normality', async ({ page }) => {
         const result = await page.evaluate(async ({ normal, skewed }) => {
             const { selectCorrelation } = await import('/js/utils/method_selector.js');
             const a = normal.map((v: number, i: number) => ({ x: v, y: v * 2 + (i % 3), z: skewed[i] }));
-            return [selectCorrelation(a, 'x', 'y').methodKey, selectCorrelation(a, 'x', 'z').methodKey, selectCorrelation(a, 'x', 'x').error];
+            return [
+                selectCorrelation(a, 'x', 'y').methodKey,
+                selectCorrelation(a, 'x', 'z').methodKey,
+                selectCorrelation(a, 'x', 'y', 'spearman').methodKey,
+                selectCorrelation(a, 'x', 'z', 'spearman').methodKey,
+                selectCorrelation(a, 'x', 'x').error
+            ];
         }, { normal: NORMALISH, skewed: SKEWED });
-        expect(result).toEqual(['pearson', 'spearman', 'need_two_vars']);
+        expect(result).toEqual(['pearson', 'pearson', 'spearman', 'spearman', 'need_two_vars']);
     });
 
     test('categorical association follows the expected-count rule', async ({ page }) => {

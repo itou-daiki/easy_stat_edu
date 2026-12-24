@@ -153,30 +153,9 @@ export function selectPairedComparison(data, vars) {
 /**
  * 2つの数値の関係（相関）
  */
-export function selectCorrelation(data, xVar, yVar) {
+export function selectCorrelation(data, xVar, yVar, method = 'pearson') {
     if (!xVar || !yVar || xVar === yVar) return { error: 'need_two_vars' };
-    const rows = (data || [])
-        .map(row => [toNumber(row[xVar]), toNumber(row[yVar])])
-        .filter(([x, y]) => x !== null && y !== null);
-    if (rows.length < 3) return { error: 'too_few_rows', n: rows.length };
-
-    const constant = [xVar, yVar].filter((name, index) => new Set(rows.map(values => values[index])).size === 1);
-    if (constant.length) return { error: 'constant_var', columns: constant };
-
-    const checks = normalityChecks([
-        { label: xVar, values: rows.map(([x]) => x) },
-        { label: yVar, values: rows.map(([, y]) => y) }
-    ]);
-    const normal = judgeNormality(checks);
-    const methodKey = normal ? 'pearson' : 'spearman';
-    return {
-        analysisType: 'correlation',
-        methodKey,
-        normal,
-        n: rows.length,
-        checks,
-        preset: { vars: [xVar, yVar], method: methodKey }
-    };
+    return selectCorrelationMulti(data, [xVar, yVar], method);
 }
 
 /**
@@ -319,23 +298,44 @@ export function selectGroupComparisonMulti(data, groupVar, valueVars) {
 
 /**
  * 2つ以上の数値の列の関係（相関）。3列以上なら相関行列になる。
- * 1列でも正規分布とはいえなければ、すべての組をスピアマンで調べる。
+ * 各列の正規性からは、直線関係と順位の単調な関係のどちらを測りたいか判断できない。
+ * 利用者が選んだ目的を使い、対象となる組ごとに欠損と定数を確認する。
  */
-export function selectCorrelationMulti(data, vars) {
+export function selectCorrelationMulti(data, vars, method = 'pearson') {
     const unique = Array.from(new Set(vars || []));
     if (unique.length < 2) return { error: 'need_two_vars' };
-    const columns = unique.map(name => (data || []).map(row => toNumber(row[name])).filter(value => value !== null));
-    if (columns.some(values => values.length < 3)) return { error: 'too_few_rows' };
-    const constant = unique.filter((_, index) => new Set(columns[index]).size === 1);
-    if (constant.length) return { error: 'constant_var', columns: constant };
-
-    const checks = normalityChecks(unique.map((name, index) => ({ label: name, values: columns[index] })));
-    const normal = judgeNormality(checks);
-    const methodKey = normal ? 'pearson' : 'spearman';
+    const columns = unique.map(name => (data || []).map(row => toNumber(row[name])));
+    const checks = [];
+    for (let i = 0; i < unique.length; i++) {
+        for (let j = i + 1; j < unique.length; j++) {
+            const pair = [unique[i], unique[j]];
+            const column = pair.join(' × ');
+            const x = columns[i];
+            const y = columns[j];
+            let n = 0;
+            let firstX, firstY;
+            let variesX = false, variesY = false;
+            for (let k = 0; k < x.length; k++) {
+                if (x[k] === null || y[k] === null) continue;
+                if (n === 0) {
+                    firstX = x[k];
+                    firstY = y[k];
+                }
+                variesX ||= x[k] !== firstX;
+                variesY ||= y[k] !== firstY;
+                n++;
+            }
+            if (n < 3) return { error: 'too_few_rows', n, column };
+            const constant = pair.filter((_, index) => index === 0 ? !variesX : !variesY);
+            if (constant.length) return { error: 'constant_var', columns: constant, column };
+            checks.push({ kind: 'correlation', label: column, n });
+        }
+    }
+    const methodKey = method === 'spearman' ? 'spearman' : 'pearson';
     return {
         analysisType: 'correlation',
         methodKey,
-        normal,
+        n: unique.length === 2 ? checks[0].n : undefined,
         checks,
         preset: { vars: unique, method: methodKey }
     };

@@ -304,6 +304,14 @@ function checkLabel(check) {
 
 /** 前提の確認の結果を1〜2文にまとめる */
 function summarizeChecks(guided) {
+    const pairs = guided.checks.filter(check => check.kind === 'correlation');
+    if (pairs.length) {
+        const counts = pairs.map(pair => pair.n);
+        const min = Math.min(...counts);
+        const max = Math.max(...counts);
+        const n = min === max ? min : `${min}–${max}`;
+        return pick(`各組で両方に値がある行を使います（${n}件）。`, `Each pair uses rows with both values present (n = ${n}).`);
+    }
     const normality = guided.checks.filter(check => check.kind === 'normality');
     const expected = guided.checks.find(check => check.kind === 'expected');
     if (expected) {
@@ -413,8 +421,8 @@ export function renderDecisionPanel(container, guided, onAlternative, onOtherGro
         ? pick(`比較のため「${method.name}」で分析しました`, `Analyzed with ${method.name} for comparison`)
         : pick(`この分析では「${method.name}」を使いました`, `This analysis used ${method.name}`);
     const methodText = guided.isAlternative
-        ? pick(`初学者モードの判断では「${original.name}」でした。2つの結論が同じかどうか見比べてみましょう。`,
-            `Beginner mode originally chose ${original.name}. Check whether both conclusions agree.`)
+        ? pick(`最初に使った手法は「${original.name}」です。2つの結論が同じかどうか見比べてみましょう。`,
+            `The original method was ${original.name}. Check whether both conclusions agree.`)
         : method.reason;
     const checkSummary = summarizeChecks(guided);
 
@@ -434,6 +442,8 @@ export function renderDecisionPanel(container, guided, onAlternative, onOtherGro
         <details class="guided-decision-details">
             <summary>${pick('前提の確認の詳しい結果', 'Detailed assumption checks')}</summary>
             <div class="guided-decision-body">
+                ${guided.checks.filter(check => check.kind === 'correlation')
+                    .map(check => `<p>${escapeHtml(check.label)} (n = ${check.n})</p>`).join('')}
                 ${renderNormalitySection(guided.checks)}
                 ${renderLeveneSection(guided.checks, guided.methodKey)}
                 ${renderExpectedSection(guided.checks)}
