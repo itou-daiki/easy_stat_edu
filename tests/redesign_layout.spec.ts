@@ -3,7 +3,7 @@ import { navigateToFeature, uploadFile, selectStandardOption, selectVariables } 
 
 /**
  * デザイン刷新（docs/redesign/DESIGN.md）のレイアウト上の約束を確認する。
- * - ヒーローの青い面は PC で 180〜240px、スマホではコンパクトに
+ * - 共通ヘッダーは PC で 100〜150px、スマホでは200px以内に
  * - 375px 幅でページ全体が横スクロールしない
  * - キーボード操作時にフォーカス輪郭が見える
  */
@@ -14,8 +14,7 @@ async function boot(page) {
 }
 
 test.describe('Redesign layout', () => {
-    // 青いヒーロー帯は PC でスリム（100〜150px 程度）、スマホでも操作より上を占めすぎないこと
-    test('hero band is confident on desktop and compact on mobile', async ({ page }) => {
+    test('shared header stays compact on desktop and mobile', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 });
         await boot(page);
         const desktop = await page.locator('.app-bar').evaluate(el => el.getBoundingClientRect().height);
@@ -67,4 +66,41 @@ test('method cards can be opened with the keyboard', async ({ page }) => {
     await card.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#run-correlation-btn')).toBeVisible();
+});
+
+test('データを選ぶ前でも手法からデモを開き、閉じると選んだ手法に戻る', async ({ page }) => {
+    await boot(page);
+    const card = page.getByRole('button', { name: /単回帰分析/ }).first();
+    await card.press('Enter');
+    const dialog = page.locator('#demo-modal');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card).toBeFocused();
+    await card.press('Space');
+    await dialog.locator('[data-demo="hs_regression_demo.csv"]').click();
+    await expect(page.locator('#independent-var')).toBeVisible();
+    await page.locator('.btn-back').first().click();
+    await expect(card).toBeFocused();
+});
+
+test('説明図をキーボードで拡大でき、日英を切り替えても選択した列が残る', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 820 });
+    await boot(page);
+    await page.click('#load-demo-btn');
+    await page.click('[data-demo="hs_regression_demo.csv"]');
+    await expect(page.locator('#go-to-analysis')).toBeVisible();
+    await page.click('[data-analysis="regression_simple"]');
+    await page.selectOption('#independent-var', { label: '家庭学習時間' });
+    const button = page.getByRole('button', { name: /説明図を拡大/ });
+    await expect(button).toBeVisible();
+    await button.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('予測');
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+    await page.locator('button[data-locale="en"]').first().click();
+    await page.getByRole('button', { name: /Enlarge example/ }).click();
+    await expect(dialog).toContainText(/predict/i);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#independent-var option:checked')).toHaveText('家庭学習時間');
 });

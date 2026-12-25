@@ -1,3 +1,4 @@
+import { symbol } from '../method_diagrams.js';
 /**
  * 初学者モード（おまかせ分析）
  * 「やりたいこと」→「データの形」→「列の選択」→「分析する」の順に進み、
@@ -105,11 +106,9 @@ function renderModeSwitch() {
         <div class="ui-mode-tabs" role="group" aria-label="${pick('分析の選び方', 'How to choose an analysis')}">
             <button type="button" class="ui-mode-tab" data-ui-mode="beginner" aria-pressed="${mode === UI_MODES.beginner}">
                 ${pick('初学者モード', 'Beginner mode')}
-                <span>${pick('目的から選ぶ', 'Choose by goal')}</span>
             </button>
             <button type="button" class="ui-mode-tab" data-ui-mode="all" aria-pressed="${mode === UI_MODES.all}">
                 ${pick('すべての手法から選ぶ', 'All methods')}
-                <span>${pick('手法名から選ぶ', 'Choose by method name')}</span>
             </button>
         </div>`;
 }
@@ -359,6 +358,7 @@ function choiceList(name, items, selectedKey) {
     return items.map(item => `
         <label class="guided-choice ${selectedKey === item.key ? 'is-selected' : ''}">
             <input type="radio" name="${name}" value="${item.key}" ${selectedKey === item.key ? 'checked' : ''}>
+            ${item.diagram ? `<span class="method-sketch" aria-hidden="true">${symbol(item.diagram)}</span>` : ''}
             <span class="guided-choice-text">
                 <strong>${item.title}</strong>
                 <span>${item.description}</span>
@@ -440,7 +440,7 @@ function render() {
     const pending = dataLoaded && showVariables ? pendingStep() : null;
 
     const purposeQuestion = question(number++, pick('何を調べたいですか？', 'What do you want to find out?'),
-        `<div class="guided-choices">${choiceList('guided-purpose', getPurposes(), state.purpose)}</div>`);
+        `<div class="guided-choices goal-list">${choiceList('guided-purpose', getPurposes(), state.purpose)}</div>`);
     const designQuestion = needsDesign
         ? question(number++, pick('どんなデータを比べますか？', 'What kind of data are you comparing?'),
             `${designHint()}<div class="guided-choices guided-choices-two">${choiceList('guided-design', getDesigns(), state.design)}</div>${designExplanation()}`)
@@ -460,23 +460,23 @@ function render() {
                 }
             ], state.correlationMethod)}</div>`)
         : '';
-    const variableQuestion = showVariables
+    const variableQuestion = dataLoaded && showVariables
         ? question(number++, pick('使う列を選んでください', 'Choose the columns'), `
             <div class="guided-variable-layout">
-                <div class="guided-fields">${dataLoaded ? variableFields() + excludedNote() : `<p class="guided-field-help">${getErrorMessage('no_data')}</p>`}</div>
+                <div class="guided-fields">${variableFields()}${excludedNote()}</div>
                 ${selectionGuide()}
             </div>`)
         : '';
 
     panel.innerHTML = `
-        ${dataLoaded ? `<p class="guided-lead">${pick(
-            '調べたいことと使う列を選ぶと、データに合う手法を提案します。',
-            'Choose a question and columns to get a suggested method.'
-        )}</p>` : `<p class="guided-no-data">${getErrorMessage('no_data')}</p>`}
         ${purposeQuestion}
-        ${designQuestion}
-        ${correlationQuestion}
-        ${variableQuestion}
+        ${!dataLoaded && state.purpose ? `
+            <div class="guided-example">
+                <p>${getErrorMessage('no_data')}</p>
+                <button type="button" id="guided-demo">${pick('高校生のデータで試す', 'Try the high school demo')}</button>
+                <small>${pick('架空の60人分の成績や生活の記録', 'Grades and daily habits of 60 fictional students')}</small>
+            </div>` : ''}
+        ${dataLoaded ? designQuestion + correlationQuestion + variableQuestion : ''}
         ${showVariables || isOverview ? `
             <div class="guided-actions">
                 <button type="button" id="guided-run-btn" class="guided-run-btn" ${dataLoaded && !pending ? '' : 'disabled'}
@@ -689,7 +689,17 @@ async function askChatGPTAboutDataset() {
     refocus('#guided-ask-chatgpt-btn');
 }
 
-function handleClick(event) {
+async function handleClick(event) {
+    if (event.target.closest('#guided-demo')) {
+        const loaded = await deps.loadExample();
+        if (!loaded || getUiMode() !== UI_MODES.beginner) return;
+        // Loading replaces the form. Continue with the first question after the selected goal.
+        const next = panel.querySelector('.guided-question ~ .guided-question, .guided-actions');
+        const field = next?.querySelector('input:checked') || next?.querySelector('input, select, button');
+        field?.focus({ preventScroll: true });
+        next?.scrollIntoView({ block: 'start' });
+        return;
+    }
     if (event.target.closest('#guided-run-btn')) runGuidedAnalysis();
     if (event.target.closest('#guided-ask-chatgpt-btn')) void askChatGPTAboutDataset();
 }
@@ -708,7 +718,7 @@ function revealNextQuestion(previous) {
         return;
     }
     const next = selected.closest('.guided-question').nextElementSibling;
-    if (!next?.matches('.guided-question, .guided-actions')) return;
+    if (!next?.matches('.guided-question, .guided-example, .guided-actions')) return;
     const rect = next.getBoundingClientRect();
     if (rect.top + Math.min(160, rect.height) > window.innerHeight) {
         next.scrollIntoView({ block: 'start' });

@@ -810,11 +810,9 @@ function displayVisualization(vizResults) {
 export function render(container, currentData, characteristics) {
     container.innerHTML = `
         <div class="wilcoxon-signed-rank-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-exchange-alt"></i> ウィルコクソンの符号付順位検定
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">対応のある2群以上の順位に基づいた差の検定を行います（ノンパラメトリック検定）</p>
+            <div class="analysis-title">
+                <h3>ウィルコクソンの符号付順位検定</h3>
+                <p>同じ人の前後の値を選び、変化の大きさと増減の向きから、差に偏りがあるか調べます。</p>
             </div>
 
             <div class="collapsible-section info-sections" style="margin-bottom: 2rem;">

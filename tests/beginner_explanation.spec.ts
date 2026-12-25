@@ -119,6 +119,11 @@ test.describe('初学者向けの共通説明', () => {
             expect(placement.parentTag).not.toBe('SCRIPT');
             expect(placement.width).toBeGreaterThan(200);
             expect(placement.summaryHeight).toBeGreaterThanOrEqual(60);
+            const heading = page.locator('#analysis-content .analysis-top-header');
+            await expect(heading.locator('.analysis-title h3')).toBeVisible();
+            await expect(heading.locator('.example-zoom svg[role="img"]')).toHaveCount(1);
+            await expect(heading.locator('.example-zoom')).toHaveAccessibleName(/例.*説明図を拡大/);
+            await expect(heading.locator('.analysis-example')).toBeHidden();
 
             await page.getByRole('button', { name: '機能選択に戻る' }).click();
         }

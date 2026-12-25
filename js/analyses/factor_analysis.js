@@ -274,11 +274,9 @@ export function render(container, currentData, characteristics) {
 
     container.innerHTML = `
         <div class="factor-analysis-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-sitemap"></i> 因子分析 (Factor Analysis)
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">多数の変数の背後にある共通因子を探索します</p>
+            <div class="analysis-title">
+                <h3>因子分析 (Factor Analysis)</h3>
+                <p>複数の質問を選び、回答の傾向が似ている質問に共通する要因を探ります。</p>
             </div>
 
             <!-- 分析の概要・解釈 -->

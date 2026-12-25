@@ -1,3 +1,5 @@
+import { analysisIllustration } from './analysis_illustrations.js';
+import { symbol } from './method_diagrams.js';
 // ==========================================
 // Imports
 // ==========================================
@@ -94,6 +96,25 @@ const AI_CHAT_MAX_OUTPUT_TOKENS = 1800;
 const AI_MAX_TRANSIENT_RETRIES = 2;
 const AI_RETRY_BASE_DELAY_MS = 700;
 const AI_DATASET_OVERVIEW_MAX_COLUMNS = 60;
+
+const METHOD_DEMOS = {
+    ttest: 'hs_ttest_demo.csv', mann_whitney: 'hs_ttest_demo.csv', wilcoxon_signed_rank: 'hs_ttest_demo.csv',
+    anova_one_way: 'hs_anova_demo.csv', anova_two_way: 'hs_anova_demo.csv', kruskal_wallis: 'hs_anova_demo.csv',
+    correlation: 'hs_regression_demo.csv', regression_simple: 'hs_regression_demo.csv',
+    regression_multiple: 'hs_regression_demo.csv', logistic_regression: 'hs_logistic_demo.csv',
+    pca: 'hs_factor_demo.csv', factor_analysis: 'hs_factor_demo.csv', time_series: 'hs_timeseries_demo.csv',
+    cross_tabulation: 'hs_text_demo.csv', chi_square: 'hs_text_demo.csv', fisher_exact: 'hs_text_demo.csv',
+    mcnemar: 'hs_mcnemar_demo.csv'
+};
+
+const METHOD_PLOTS = {
+    analysis_support: 'route', data_processing: 'grid', data_merge: 'merge', factor_score: 'combine',
+    eda: 'distribution', cross_tabulation: 'grid', correlation: 'scatter',
+    ttest: 'two', anova_one_way: 'three', anova_two_way: 'three', mann_whitney: 'two',
+    kruskal_wallis: 'three', wilcoxon_signed_rank: 'paired', mcnemar: 'paired', chi_square: 'count',
+    fisher_exact: 'grid', regression_simple: 'number', regression_multiple: 'number', logistic_regression: 'yesno',
+    factor_analysis: 'combine', pca: 'combine', time_series: 'time', text_mining: 'text'
+};
 
 const ANALYSIS_VISUALS = {
     analysis_support: 'image/illustrations/analysis_support.png',
@@ -959,6 +980,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     enhanceAnalysisCards();
     initGuidedMode({
+        loadExample: () => loadDemoData('highschool_life_demo.csv'),
         getData: () => currentData,
         getCharacteristics: () => dataCharacteristics,
         openAnalysis: (analysisType, options) => showAnalysisView(analysisType, options)
@@ -1049,7 +1071,24 @@ function setupEventListeners() {
         }
     });
     const demoModal = document.getElementById('demo-modal');
-    demoBtn.addEventListener('click', () => demoModal.showModal());
+    const openDemo = (card = null) => {
+        const task = card?.dataset.analysis;
+        const purpose = document.getElementById('demo-purpose');
+        const title = card?.querySelector('.feature-card-title').textContent.trim();
+        purpose.textContent = card ? localizeAIText(`データを選ぶと「${title}」が開きます。`, `Choose a dataset to open ${title}.`) :
+            localizeAIText('分析目的に合わせたデータセットを選択してください。', 'Choose a dataset that matches your analysis goal.');
+        demoModal.dataset.analysisTarget = task || '';
+        const example = METHOD_DEMOS[task];
+        // The general dataset has neither paired yes/no responses nor a time column.
+        const allowGeneral = task !== 'mcnemar' && task !== 'time_series';
+        demoModal.querySelectorAll('[data-demo]').forEach(button => {
+            const general = allowGeneral && button.dataset.demo === 'highschool_life_demo.csv';
+            button.hidden = Boolean(example && button.dataset.demo !== example && !general);
+        });
+        demoModal.showModal();
+        demoModal.querySelector('.demo-modal-content').scrollTop = 0;
+    };
+    demoBtn.addEventListener('click', () => openDemo());
     document.getElementById('close-demo-modal').addEventListener('click', () => demoModal.close());
     demoModal.addEventListener('click', event => {
         if (event.target === demoModal) demoModal.close();
@@ -1057,35 +1096,30 @@ function setupEventListeners() {
 
     // Handle Demo Option Clicks
     document.querySelectorAll('.demo-option-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const fileName = btn.dataset.demo;
+        btn.addEventListener('click', async () => {
+            const task = demoModal.dataset.analysisTarget;
             demoModal.close();
-            loadDemoData(fileName);
+            const loaded = await loadDemoData(btn.dataset.demo);
+            if (!loaded || !task) return;
+            const card = featureGrid.querySelector(`[data-analysis="${CSS.escape(task)}"]`);
+            if (card?.classList.contains('disabled')) {
+                card.focus();
+                return;
+            }
+            if (card) showAnalysisView(task);
         });
     });
 
     document.querySelectorAll('.collapsible-header').forEach(configureCollapsibleHeader);
 
-    // 分析カードクリック時のデータ未ロードチェック
-    featureGrid.addEventListener('click', (event) => {
+    featureGrid.addEventListener('click', event => {
         const card = event.target.closest('.feature-card');
-        if (!card) return;
-
-        // data-requires="none" のカードはデータ未ロードでも遷移可能
-        const requires = card.dataset.requires;
-        if (requires === 'none') {
-            // enableCard の onclick と二重発火しないよう、onclick が未設定の場合のみ実行
-            if (!card.onclick) {
-                showAnalysisView(card.dataset.analysis);
-            }
+        if (!card || card.classList.contains('disabled')) return;
+        if (!currentData && card.dataset.requires !== 'none') {
+            openDemo(card);
             return;
         }
-
-        // データがロードされていない場合はエラー表示
-        if (!currentData) {
-            showError('分析を開始するには、データをアップロードするかデモデータを試してください。');
-            return;
-        }
+        showAnalysisView(card.dataset.analysis);
     });
 }
 
@@ -1814,6 +1848,7 @@ async function loadDataSource(name, getSource) {
         if (request !== dataRequest) return;
         const parsed = readFirstSheet(input, csv ? { type: 'string', raw: true } : { type: 'array' });
         processData(name, parsed.data);
+        return true;
     } catch (error) {
         if (request !== dataRequest) return;
         console.error(error);
@@ -1981,7 +2016,6 @@ function enableCard(card) {
     card.removeAttribute('aria-disabled');
     const requirementText = card.querySelector('.feature-card-requirement');
     if (requirementText) requirementText.style.display = 'none';
-    card.onclick = () => showAnalysisView(card.dataset.analysis);
 }
 
 function disableCard(card) {
@@ -1989,7 +2023,6 @@ function disableCard(card) {
     card.setAttribute('aria-disabled', 'true');
     const requirementText = card.querySelector('.feature-card-requirement');
     if (requirementText) requirementText.style.display = 'block';
-    card.onclick = null;
 }
 
 let lesson;
@@ -2119,37 +2152,43 @@ function enhanceAnalysisCards() {
         card.click();
     });
     featureGrid.querySelectorAll('.feature-card').forEach(card => {
-        const analysisType = card.dataset.analysis;
-        const visualSrc = ANALYSIS_VISUALS[analysisType];
-        if (!visualSrc || card.querySelector('.feature-card-visual')) return;
-
-        const visual = document.createElement('div');
-        visual.className = 'feature-card-visual';
-        visual.innerHTML = `<img src="${visualSrc}" alt="" loading="lazy" decoding="async">`;
-        card.insertBefore(visual, card.firstElementChild);
+        if (card.querySelector('.method-sketch')) return;
+        const sketch = document.createElement('span');
+        sketch.className = 'method-sketch';
+        sketch.setAttribute('aria-hidden', 'true');
+        sketch.innerHTML = symbol(METHOD_PLOTS[card.dataset.analysis]);
+        card.prepend(sketch);
     });
 }
 
 function injectAnalysisVisualIfMissing(container, analysisType) {
     const visualSrc = ANALYSIS_VISUALS[analysisType];
-    if (getLocale() === 'en') return;
     if (!visualSrc || !container || container.querySelector('.analysis-visual-hero')) return;
+    container.prepend(analysisIllustration(analysisType, visualSrc, getLocale() === 'en'));
+}
 
-    const title = currentAnalysisTitle || getAnalysisTitle(analysisType) || '分析';
-    const figure = document.createElement('figure');
-    figure.className = 'analysis-visual-hero';
-    figure.dataset.assetLocale = 'ja';
-    // 図の中の文字が小さくなるスマートフォンでも読めるよう、タップで原寸の画像を開けるようにする
-    figure.innerHTML = `
-        <a href="${visualSrc}" target="_blank" rel="noopener">
-            <img src="${visualSrc}" alt="${title}の説明図" loading="eager" decoding="async">
-            <span class="diagram-zoom"><i class="fas fa-expand" aria-hidden="true"></i> 説明図を拡大</span>
-        </a>
-    `;
-    // 「問い → データ → 手法」の順を崩さないよう、分析名の見出しのすぐ下に置く
-    const titleBanner = container.querySelector('div[style*="background: #1e90ff"]');
-    if (titleBanner) titleBanner.insertAdjacentElement('afterend', figure);
-    else container.prepend(figure);
+function utilityTitle(analysisRoot, method) {
+    const card = document.querySelector(`.feature-card[data-analysis="${method}"]`);
+    const title = document.createElement('div');
+    title.innerHTML = '<h3></h3><p></p>';
+    title.querySelector('h3').textContent = card.querySelector('.feature-card-title').textContent.trim();
+    title.querySelector('p').textContent = card.querySelector('.feature-card-description').textContent.trim();
+    analysisRoot.prepend(title);
+
+    // These three tools begin with usage notes. Native details also works with a keyboard.
+    const notes = analysisRoot.querySelector(':scope > .collapsible-section');
+    const body = notes?.querySelector('.collapsible-content');
+    if (body) {
+        const details = document.createElement('details');
+        details.className = 'utility-notes';
+        const summary = document.createElement('summary');
+        summary.textContent = notes.querySelector('.collapsible-header').textContent.trim();
+        body.removeAttribute('style');
+        body.classList.remove('collapsible-content');
+        details.append(summary, body);
+        notes.replaceWith(details);
+    }
+    return title;
 }
 
 /**
@@ -2174,9 +2213,15 @@ function organizeAnalysisLayout(container) {
         }
         existingHeader.classList.toggle('no-visual', !visual);
     } else {
-        const titleBanner = container.querySelector('div[style*="background: #1e90ff"]');
-        if (titleBanner && titleBanner.parentElement) {
-            const analysisRoot = titleBanner.parentElement;
+        const analysisRoot = [...container.children].find(el =>
+            !el.matches('style, script, .analysis-visual-hero, [data-beginner-explanation]'));
+        if (analysisRoot) {
+            const titleBanner = analysisRoot.querySelector(':scope > :is(.analysis-title, .as-hero)')
+                || utilityTitle(analysisRoot, currentAnalysisType);
+            titleBanner.classList.add('analysis-title');
+            if (analysisRoot.matches('.eda-container')) {
+                analysisRoot.append(...analysisRoot.querySelectorAll(':scope > .collapsible-section.info-sections'));
+            }
             const header = document.createElement('div');
             header.className = visual ? 'analysis-top-header' : 'analysis-top-header no-visual';
 
@@ -2191,7 +2236,7 @@ function organizeAnalysisLayout(container) {
 
             // 概要・計算式詳説・データ確認が操作欄の前に並んでいる場合、結果エリアの後ろへまとめる
             const resultsEl = Array.from(analysisRoot.children).find(child =>
-                child.matches('#analysis-results, #results-section')
+                child.matches('#analysis-results, #results-section, [id$="-analysis-results"], [id$="-results-section"]')
             );
             if (resultsEl && !analysisRoot.querySelector('.analysis-reference-group')) {
                 const siblings = Array.from(analysisRoot.children);
@@ -2403,7 +2448,7 @@ function injectBeginnerExplanation(container, analysisType) {
 
     if (rootLooksLikeWrapper) {
         const titleBlock = Array.from(analysisRoot.children).find(child => {
-            return child.matches('.analysis-title-banner, .as-hero') ||
+            return child.matches('.analysis-title, .as-hero') ||
                 Boolean(child.querySelector(':scope > h1, :scope > h2, :scope > h3'));
         });
         if (titleBlock) titleBlock.insertAdjacentElement('afterend', details);

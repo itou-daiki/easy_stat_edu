@@ -608,11 +608,9 @@ function displayVisualization(testResults, groupVar) {
 export function render(container, currentData, characteristics) {
     container.innerHTML = `
         <div class="kruskal-wallis-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-sort-amount-up"></i> クラスカル・ウォリス検定
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">3つ以上の独立したグループ間の順位に基づいた差の検定を行います（ノンパラメトリック検定）</p>
+            <div class="analysis-title">
+                <h3>クラスカル・ウォリス検定</h3>
+                <p>別々の3グループ以上の値をまとめて順位をつけ、順位に偏りがあるか調べます。</p>
             </div>
 
             <div class="collapsible-section info-sections" style="margin-bottom: 2rem;">

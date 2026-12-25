@@ -1,6 +1,6 @@
-import { illustrateGuide } from './manual_figures.js?v=20261226-pictures';
+import { illustrateGuide } from './manual_figures.js?v=20261226-stat';
 import { getLocale } from './i18n.js?v=20261215-review';
-import { MANUAL_CONTENT_EN, MANUAL_SIDEBAR_EN } from './manual_content_en.js?v=20261226-pictures';
+import { MANUAL_CONTENT_EN, MANUAL_SIDEBAR_EN } from './manual_content_en.js?v=20261226-stat';
 
 let japaneseSidebarHtml = '';
 let japaneseContentHtml = '';

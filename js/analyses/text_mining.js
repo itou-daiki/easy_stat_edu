@@ -1140,9 +1140,9 @@ export function render(container, currentData, characteristics) {
 
     container.innerHTML = `
         <div class="text-mining-container">
-            <div class="analysis-title-banner">
-                <h3><i class="fas fa-comment-dots"></i> テキストマイニング</h3>
-                <p>分かち書き・文書頻度・特徴語・共起関係をブラウザ内で高速に分析します</p>
+            <div class="analysis-title">
+                <h3>テキストマイニング</h3>
+                <p>感想などの文章から、よく使われる言葉や、一緒に出てくる言葉を探します。</p>
             </div>
 
             <div class="collapsible-section info-sections" style="margin-bottom:2rem;">

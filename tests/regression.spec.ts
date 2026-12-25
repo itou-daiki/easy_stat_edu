@@ -67,3 +67,26 @@ test.describe('Regression Analysis Verification', () => {
         expect(source).not.toContain("throw new Error('説明変数の分散が0");
     });
 });
+
+test('単回帰の式と傾きの説明が選んだ列、符号、表示言語に対応する', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#main-data-file').setInputFiles({
+        name: 'slope.csv', mimeType: 'text/csv',
+        buffer: Buffer.from('時間,得点,残数\n1,4,11\n2,6,9\n3,7,8\n4,10,5\n5,12,3')
+    });
+    await expect(page.locator('#go-to-analysis')).toBeVisible();
+    await navigateToFeature(page, 'regression_simple');
+    await page.selectOption('#independent-var', { label: '時間' });
+    for (const [outcome, change] of [['得点', '増えます'], ['残数', '減ります']]) {
+        await page.selectOption('#dependent-var', { label: outcome });
+        await page.click('#run-simple-regression-btn');
+        const results = page.locator('#regression-results');
+        await expect(results).toContainText('x は「時間」');
+        await expect(results).toContainText(`y は「${outcome}」の予測値`);
+        await expect(results).toContainText(`2${change}`);
+        await expect(results).not.toContainText('ほかの説明変数');
+    }
+    await page.locator('button[data-locale=en]').first().click();
+    await expect(page.locator('#regression-results')).toContainText('decreases by 2');
+    await expect(page.locator('#regression-results')).not.toContainText('Holding the other');
+});

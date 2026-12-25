@@ -400,11 +400,9 @@ export function render(container, currentData, characteristics) {
 
     container.innerHTML = `
         <div class="mcnemar-container">
-            <div style="background: #059669; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-sync-alt"></i> マクネマー検定
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">対応のある2値データの比率変化を検定します（前後比較など）</p>
+            <div class="analysis-title">
+                <h3>マクネマー検定</h3>
+                <p>同じ人の前後の回答を選び、「はい」に変えた人数と「いいえ」に変えた人数を比べます。</p>
             </div>
 
             <!-- 概要 -->

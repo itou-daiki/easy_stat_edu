@@ -22,11 +22,13 @@ test('初回実習のCSVと答え合わせが日英でそろい、モバイル�
         await expect(guide.locator('.lab-shot:visible')).toHaveCount(3);
         await guide.locator('.lab-shot:visible').nth(1).click();
         await expect(page.getByRole('dialog')).toHaveAccessibleName(language === 'ja' ? /順位を使った単調な関係/ : /Monotone relationship using ranks/);
-        expect(await page.getByRole('dialog').locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(450);
+        await expect.poll(() => page.getByRole('dialog').locator('img').evaluate(
+            (img: HTMLImageElement) => img.naturalWidth
+        )).toBeGreaterThan(450);
         const radioLeft = await page.locator('.shot-view').evaluate(view => {
             const image = view.querySelector('img')!.getBoundingClientRect();
-            // The selected radio button is 36px from the left in the 498px-wide Q2 capture.
-            return image.left + image.width * 36 / 498 - view.getBoundingClientRect().left;
+            // The selected radio button is 24px from the left in the 486px-wide Q2 capture.
+            return image.left + image.width * 24 / 486 - view.getBoundingClientRect().left;
         });
         expect(radioLeft).toBeGreaterThan(12);
         expect(radioLeft).toBeLessThan(80);

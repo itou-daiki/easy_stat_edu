@@ -155,3 +155,16 @@ test.describe('Subject demos (high school themes)', () => {
         expect(errors).toEqual([]);
     });
 });
+
+test('マクネマー検定の例で同じ人の授業前後の回答を比較できる', async ({ page }) => {
+    await page.goto('/');
+    await page.click('[data-analysis="mcnemar"]');
+    const demos = page.locator('#demo-modal .demo-option-btn:visible');
+    await expect(demos).toHaveCount(1);
+    await demos.click();
+    await page.selectOption('#mcnemar-var1', { label: '授業前' });
+    await page.selectOption('#mcnemar-var2', { label: '授業後' });
+    await page.click('#run-mcnemar-btn');
+    await expect(page.locator('#mcnemar-results table').first()).toBeVisible();
+    await expect(page.locator('#mcnemar-results table').first()).toContainText('はい');
+});

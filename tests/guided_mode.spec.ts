@@ -41,6 +41,20 @@ test.describe('Beginner mode (guided analysis)', () => {
         await expect(page.locator('#guided-panel')).toBeVisible();
     });
 
+    test('問いを先に選んでから高校生のデモで続けられる', async ({ page }) => {
+        await page.setViewportSize({ width: 375, height: 750 });
+        await choose(page, 'guided-purpose', 'relation');
+        const demo = page.getByRole('button', { name: '高校生のデータで試す' });
+        await expect(demo).toBeVisible();
+        await demo.press('Enter');
+        await expect(page.locator('[name="guided-purpose"][value="relation"]')).toBeChecked();
+        await expect(page.locator('[name="guided-correlation-method"]:checked')).toBeFocused();
+        await expect(demo).toHaveCount(0);
+        await pickColumn(page, 'relationVars', '睡眠時間');
+        await pickColumn(page, 'relationVars', 'スマホ時間');
+        await expect(page.locator('#guided-run-btn')).toBeEnabled();
+    });
+
     test('asks the user to load data before analyzing', async ({ page }) => {
         await choose(page, 'guided-purpose', 'relation');
         await expect(page.locator('#guided-run-btn')).toBeDisabled();

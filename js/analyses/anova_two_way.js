@@ -1668,11 +1668,9 @@ export function render(container, currentData, characteristics) {
 
     container.innerHTML = String.raw`
     <div class="anova-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-project-diagram"></i> 二要因分散分析 (Two-way ANOVA)
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">2つの要因による平均の違いと、その交互作用を検定します</p>
+            <div class="analysis-title">
+                <h3>二要因分散分析 (Two-way ANOVA)</h3>
+                <p>勉強法による平均点の差が学年で変わるかなど、2つの条件を組み合わせて調べます。</p>
             </div>
 
             <!-- 分析の概要・方法 -->

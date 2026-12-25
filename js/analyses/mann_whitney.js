@@ -474,11 +474,9 @@ function displayVisualization(testResults) {
 export function render(container, currentData, characteristics) {
     container.innerHTML = String.raw`
         <div class="mann-whitney-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-balance-scale"></i> マン・ホイットニーのU検定
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">2つの独立したグループ間の順位に基づいた差の検定を行います（ノンパラメトリック検定）</p>
+            <div class="analysis-title">
+                <h3>マン・ホイットニーのU検定</h3>
+                <p>別々の2グループの値をまとめて順位をつけ、順位に偏りがあるか調べます。</p>
             </div>
 
             <div class="collapsible-section info-sections" style="margin-bottom: 2rem;">

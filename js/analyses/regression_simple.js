@@ -1,4 +1,25 @@
-import { renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors } from '../utils.js';
+import { renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, bilingualHtml, escapeHtml, generateAPATableHtml, getAcademicLayout, academicColors } from '../utils.js';
+
+function describeSlope(slope, r2, p, correlation) {
+    const magnitude = Number(Math.abs(slope).toPrecision(4));
+    const change = slope === 0 ? '変わりません' : `${magnitude}${slope > 0 ? '増えます' : '減ります'}`;
+    const changeEn = slope === 0 ? 'stays the same' : `${slope > 0 ? 'increases' : 'decreases'} by ${magnitude}`;
+    const test = InterpretationHelper.evaluatePValue(p);
+    const stats = `<span class="finding-stats">(β = ${correlation.toFixed(3)}, ${escapeHtml(test.text)})</span>`;
+    const fit = (r2 * 100).toFixed(1);
+    const conclusion = test.isSignificant
+        ? 'このデータでは、直線の傾きが0と異なると判断できます。'
+        : 'このデータだけでは、直線の傾きが0と異なるとは判断できません。';
+    const conclusionEn = test.isSignificant
+        ? 'The data provide evidence that the slope differs from zero.'
+        : 'The data do not provide enough evidence that the slope differs from zero.';
+    return bilingualHtml(
+        `回帰式で x を1増やすと、y は${change}。この直線は、目的変数のばらつきの約${fit}%を説明します。<br>
+        ${conclusion} ${stats}<br>この分析だけで原因と結果は決められません。`,
+        `In this equation, when x increases by 1, the predicted y ${changeEn}. The line explains about ${fit}% of the variation in the outcome.<br>
+        ${conclusionEn} ${stats}<br>This analysis alone does not establish cause and effect.`
+    );
+}
 
 function runSimpleRegression(currentData) {
     const xVar = document.getElementById('independent-var').value;
@@ -77,7 +98,7 @@ function runSimpleRegression(currentData) {
 
     const outputContainer = document.getElementById('regression-results');
     outputContainer.innerHTML = `
-        <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+        <section class="regression-output">
             <h4 style="color: #1e90ff; margin-bottom: 1rem; font-weight: bold;">
                 <i class="fas fa-calculator"></i> 分析結果
             </h4>
@@ -96,6 +117,11 @@ function runSimpleRegression(currentData) {
                     <div class="stat-value">${correlation.toFixed(3)}</div>
                 </div>
             </div>
+
+            <p class="equation-key">${bilingualHtml(
+                `x は「${escapeHtml(xVar)}」、y は「${escapeHtml(yVar)}」の予測値です。`,
+                `x is “${escapeHtml(xVar)}” and y is the predicted value of “${escapeHtml(yVar)}”.`
+            )}</p>
 
             <div class="table-container">
                 <table class="table">
@@ -117,7 +143,7 @@ function runSimpleRegression(currentData) {
                             <td style="${pB0 < 0.05 ? 'font-weight:bold; color:#ef4444;' : ''}">${pB0 < 0.001 ? '&lt; .001' : pB0.toFixed(4)} ${pB0 < 0.01 ? '**' : (pB0 < 0.05 ? '*' : (pB0 < 0.1 ? '†' : 'n.s.'))}</td>
                         </tr>
                         <tr>
-                            <td>傾き (${xVar})</td>
+                            <td>傾き (${escapeHtml(xVar)})</td>
                             <td>${b1.toFixed(3)}</td>
                             <td>${seB1.toFixed(3)}</td>
                             <td>${tStat.toFixed(3)}</td>
@@ -132,7 +158,7 @@ function runSimpleRegression(currentData) {
                     <i class="fas fa-comment-dots"></i> 結果の解釈
                 </h4>
                 <div style="line-height: 1.6;">
-                    ${InterpretationHelper.interpretRegression(r2, pValue, yVar, [{ name: xVar, beta: b1, p: pValue, stdBeta: correlation }])}
+                    ${describeSlope(b1, r2, pValue, correlation)}
                 </div>
             </div>
 
@@ -145,7 +171,7 @@ function runSimpleRegression(currentData) {
                 <div id="regression-plot"></div>
                 <div id="regression-diagnostic-plot"></div>
             </div>
-        </div>
+        </section>
     `;
 
     // Generate APA Table
@@ -297,11 +323,9 @@ export function render(container, currentData, characteristics) {
 
     container.innerHTML = String.raw`
         <div class="regression-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-chart-line"></i> 単回帰分析
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">1つの変数から別の変数を予測します</p>
+            <div class="analysis-title">
+                <h3>単回帰分析</h3>
+                <p>予測に使う列を「説明変数（X）」に、予測したい列を「目的変数（Y）」に選びます。</p>
             </div>
 
             <!-- 分析の概要・解釈 -->

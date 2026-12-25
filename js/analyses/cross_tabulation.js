@@ -148,11 +148,9 @@ export function render(container, currentData, characteristics) {
 
     container.innerHTML = `
         <div class="crosstab-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-th"></i> クロス集計
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">2つのカテゴリ変数の度数分布を集計し、関連を視覚的に確認します</p>
+            <div class="analysis-title">
+                <h3>クロス集計</h3>
+                <p>行と列に使う項目を選び、組み合わせごとの人数や割合を表にします。</p>
             </div>
 
             <!-- 概要 -->

@@ -35,8 +35,8 @@
                 "./js/utils.js": "./js/utils.js?v=20261225-classroom",
                 "./js/components/MultiSelect.js": "./js/components/MultiSelect.js?v=20261216-workflow",
                 "./js/analyses/anova_two_way/helpers.js": "./js/analyses/anova_two_way/helpers.js?v=20261216-brackets",
-                "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261216-workflow",
-                "./js/guided/guided_copy.js": "./js/guided/guided_copy.js?v=20261215",
+                "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261226-stat",
+                "./js/guided/guided_copy.js": "./js/guided/guided_copy.js?v=20261226-stat",
                 "./js/analyses/text_mining/helpers.js": "./js/analyses/text_mining/helpers.js?v=20261215-review",
                 "./js/analyses/regression_multiple/visualization.js": "./js/analyses/regression_multiple/visualization.js?v=20261215-review",
                 "./js/analyses/ttest/visualization.js": "./js/analyses/ttest/visualization.js?v=20261215-review",
@@ -46,13 +46,14 @@
                 "./js/ai_support.js": "./js/ai_support.js?v=20261225-classroom",
                 "./js/ai_correlation_check.js": "./js/ai_correlation_check.js?v=20261216-correlation",
                 "./js/correlation_evidence.js": "./js/correlation_evidence.js?v=20261216-correlation",
-                "./js/i18n.js": "./js/i18n.js?v=20261225-classroom",
+                "./js/i18n.js": "./js/i18n.js?v=20261226-stat",
                 "./js/i18n_content_en.js": "./js/i18n_content_en.js?v=20261028-size-v1"
             }
         }
     </script>
-    <script type="module" src="js/main.js?v=20261225-classroom"></script>
+    <script type="module" src="js/main.js?v=20261226-stat"></script>
     <link rel="stylesheet" href="css/easy-suite.css?v=20261225-classroom">
+    <link rel="stylesheet" href="css/analysis-suite.css?v=20261226-stat">
 </head>
 
 <body>
@@ -77,15 +78,12 @@
                 <h3 id="demo-title">デモデータを選択</h3>
                 <button type="button" class="close-modal" id="close-demo-modal" aria-label="閉じる" autofocus>&times;</button>
             </div>
-            <p style="margin-bottom: 1.5rem; color: #64748b;">
-                分析目的に合わせたデータセットを選択してください。<br>
-                クリックするとデータが読み込まれます。
-            </p>
+            <p id="demo-purpose"></p>
 
             <div class="demo-options-grid">
                 <!-- 総合データ（初学者モード向け） -->
                 <button class="demo-option-btn primary" data-demo="highschool_life_demo.csv">
-                    <div class="icon" aria-hidden="true"><i class="fas fa-star"></i></div>
+                    <div class="icon" aria-hidden="true"><i class="fas fa-school"></i></div>
                     <div class="info">
                         <strong>高校生の生活と学習 (推奨)</strong>
                         <span>60人分・睡眠やスマホ時間、テスト、部活動、授業の前後など</span>
@@ -163,6 +161,14 @@
                         <span>英検2級の合否を予測（80人）</span>
                     </div>
                 </button>
+
+                <button class="demo-option-btn" data-demo="hs_mcnemar_demo.csv">
+                    <div class="icon" aria-hidden="true"><i class="fas fa-exchange-alt"></i></div>
+                    <div class="info">
+                        <strong>マクネマー検定用データ</strong>
+                        <span>授業の前後で「はい」「いいえ」の回答が変わったか（架空の20人）</span>
+                    </div>
+                </button>
             </div>
         </div>
     </dialog>
@@ -224,7 +230,6 @@
 
         <!-- 生成AI支援設定 -->
         <div class="app-utilities">
-        <p class="hero-caption">Created by Dit-Lab.（Daiki ITO）</p>
         <div class="ai-config-section collapsed" id="ai-config-section">
             <button type="button" class="ai-config-header" id="ai-config-toggle" aria-expanded="false" aria-controls="ai-config-content">
                 <div class="ai-config-main">
@@ -309,7 +314,7 @@
                             <i class="fas fa-cloud-upload-alt"></i>
                         </div>
                         <div>
-                            <h3>データファイルをアップロード</h3>
+                            <h3><span>CSV・Excel</span> <small>（.csv / .xlsx / .xls）</small></h3>
                             <p class="upload-text">統計エンジンを初期化しています...</p>
                         </div>
                     </div>
@@ -409,89 +414,39 @@
         <!-- ナビゲーション -->
         <div class="navigation-section" id="navigation-section">
             <div class="analysis-choice-header">
-                <h2 class="workflow-step" tabindex="-1"><span aria-hidden="true">2</span>分析機能を選択</h2>
+                <h2 class="workflow-step" tabindex="-1"><span aria-hidden="true">2</span>分析を選ぶ</h2>
             </div>
-            <p class="navigation-subtitle">目的に合ったカテゴリから分析手法を選んでください</p>
             <div class="feature-grid">
-
-                <!-- ユーティリティ -->
-                <div class="category-section category-utility">
-                    <div class="category-header">
-                        <div class="category-icon" aria-hidden="true"><i class="fas fa-screwdriver-wrench"></i></div>
-                        <div class="category-info">
-                            <h3>ユーティリティ</h3>
-                            <p>分析前のデータ整形や特別な計算を行います</p>
-                        </div>
-                    </div>
-                    <div class="category-cards">
-                        <div class="feature-card" data-analysis="analysis_support">
-                            <h3 class="feature-card-title">
-                                <i class="fas fa-wand-magic-sparkles feature-card-icon" aria-hidden="true"></i>
-                                分析サポーター
-                            </h3>
-                            <p class="feature-card-description">どの分析を使えばいいか迷った時は、ここから始めてください</p>
-                        </div>
-
-                        <div class="feature-card" data-analysis="data_processing">
-                            <h3 class="feature-card-title">
-                                <i class="fas fa-filter feature-card-icon" aria-hidden="true"></i>
-                                データ加工・整形
-                            </h3>
-                            <p class="feature-card-description">新しいデータを作ったり、分析の前にデータを整えたりします</p>
-                        </div>
-
-                        <div class="feature-card" data-analysis="data_merge" data-requires="none">
-                            <h3 class="feature-card-title">
-                                <i class="fas fa-object-group feature-card-icon" aria-hidden="true"></i>
-                                データ結合
-                            </h3>
-                            <p class="feature-card-description">2つのファイル（Excel/CSV）を、出席番号（ID）などを目印にして1つにまとめます</p>
-                        </div>
-
-                        <div class="feature-card" data-analysis="factor_score" data-requires="none">
-                            <h3 class="feature-card-title">
-                                <i class="fas fa-calculator feature-card-icon" aria-hidden="true"></i>
-                                因子得点算出
-                            </h3>
-                            <p class="feature-card-description">複数の質問回答をまとめて、新しい合計点や平均点のデータを作ります</p>
-                        </div>
-                    </div>
-                </div>
 
                 <!-- データの探索・要約 -->
                 <div class="category-section category-eda">
                     <div class="category-header">
-                        <div class="category-icon" aria-hidden="true"><i class="fas fa-binoculars"></i></div>
                         <div class="category-info">
                             <h3>データの探索・要約</h3>
-                            <p>データの傾向を把握し、要約統計量を計算します</p>
                         </div>
                     </div>
                     <div class="category-cards">
                         <div class="feature-card" data-analysis="eda" data-requires="numeric:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-magnifying-glass-chart feature-card-icon" aria-hidden="true"></i>
                                 探索的データ分析（EDA）
                             </h3>
-                            <p class="feature-card-description">平均値やグラフを作成し、データの全体像や傾向を把握します</p>
+                            <p class="feature-card-description">分布や項目の関係をグラフで見る</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が1つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="cross_tabulation" data-requires="categorical:2">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-table-cells feature-card-icon" aria-hidden="true"></i>
                                 クロス集計
                             </h3>
-                            <p class="feature-card-description">「男女別×回答別」のように、人数の偏りや内訳を表にまとめます</p>
+                            <p class="feature-card-description">クラス別に回答の人数を数える</p>
                             <p class="feature-card-requirement" style="display: none;">カテゴリカル変数が2つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="correlation" data-requires="numeric:2">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-link feature-card-icon" aria-hidden="true"></i>
                                 相関分析
                             </h3>
-                            <p class="feature-card-description">「身長と体重」のように、2つのデータが連動して変化するか調べます</p>
+                            <p class="feature-card-description">睡眠時間とスマホ時間の関係を調べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が2つ以上必要です</p>
                         </div>
                     </div>
@@ -500,37 +455,32 @@
                 <!-- 平均値の差の検定 -->
                 <div class="category-section category-param">
                     <div class="category-header">
-                        <div class="category-icon" aria-hidden="true"><i class="fas fa-chart-simple"></i></div>
                         <div class="category-info">
                             <h3>平均値の比較（パラメトリック検定）</h3>
-                            <p>グループ間の平均の違いが、統計上はっきりしているか調べます</p>
                         </div>
                     </div>
                     <div class="category-cards">
                         <div class="feature-card" data-analysis="ttest" data-requires="numeric:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-scale-balanced feature-card-icon" aria-hidden="true"></i>
                                 t検定
                             </h3>
-                            <p class="feature-card-description">「クラスAとB」など、2つのグループの平均点に違いがあるか調べます</p>
+                            <p class="feature-card-description">2つのクラスや授業前後の平均点を比べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が1つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="anova_one_way" data-requires="numeric:1,categorical:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-chart-column feature-card-icon" aria-hidden="true"></i>
                                 一要因分散分析 (ANOVA)
                             </h3>
-                            <p class="feature-card-description">「3つのクラス」など、3つ以上のグループの平均点に違いがあるか調べます</p>
+                            <p class="feature-card-description">勉強法ごとの平均点を比べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数1つ以上、カテゴリカル変数1つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="anova_two_way" data-requires="numeric:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-table-cells-large feature-card-icon" aria-hidden="true"></i>
                                 二要因分散分析 (Two-way ANOVA)
                             </h3>
-                            <p class="feature-card-description">「薬の有無」×「性別」のように、2つの要因が合わさった時の効果を調べます</p>
+                            <p class="feature-card-description">勉強法と学年を組み合わせて比べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数1つ以上、カテゴリカル変数2つ以上必要です</p>
                         </div>
                     </div>
@@ -539,38 +489,33 @@
                 <!-- ノンパラメトリック検定 -->
                 <div class="category-section category-nonparam">
                     <div class="category-header">
-                        <div class="category-icon" aria-hidden="true"><i class="fas fa-ranking-star"></i></div>
                         <div class="category-info">
                             <h3>順位の比較（ノンパラメトリック検定）</h3>
-                            <p>データに偏りがある場合や、点数ではなく「順位」でグループを比べたい時に使います</p>
                         </div>
                     </div>
                     <div class="category-cards">
                         <div class="feature-card" data-analysis="mann_whitney" data-requires="numeric:1,categorical:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-arrow-down-1-9 feature-card-icon" aria-hidden="true"></i>
                                 マン・ホイットニーのU検定
                             </h3>
-                            <p class="feature-card-description">データの偏りが大きい時に、2つのグループに違いがあるか（順位で）調べます</p>
+                            <p class="feature-card-description">別々の2グループを順位で比べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数1つ以上、カテゴリカル変数1つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="kruskal_wallis"
                             data-requires="numeric:1,categorical:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-arrow-down-wide-short feature-card-icon" aria-hidden="true"></i>
                                 クラスカル・ウォリス検定
                             </h3>
-                            <p class="feature-card-description">データの偏りが大きい時に、3つ以上のグループに違いがあるか調べます</p>
+                            <p class="feature-card-description">別々の3グループ以上を順位で比べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数1つ以上、カテゴリカル変数1つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="wilcoxon_signed_rank" data-requires="numeric:2">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-right-left feature-card-icon" aria-hidden="true"></i>
                                 ウィルコクソンの符号付順位検定
                             </h3>
-                            <p class="feature-card-description">データの偏りが大きい時に、同じ人の「事前・事後」に変化があったか調べます</p>
+                            <p class="feature-card-description">同じ人の前後の差を順位で調べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が2つ以上必要です</p>
                         </div>
                     </div>
@@ -579,37 +524,32 @@
                 <!-- 比率・関連性の検定 -->
                 <div class="category-section category-proportion">
                     <div class="category-header">
-                        <div class="category-icon" aria-hidden="true"><i class="fas fa-percent"></i></div>
                         <div class="category-info">
                             <h3>比率・関連性の検定</h3>
-                            <p>「合格/不合格」のようなカテゴリ分けの割合に違いがあるか確かめます</p>
                         </div>
                     </div>
                     <div class="category-cards">
                         <div class="feature-card" data-analysis="mcnemar" data-requires="categorical:2">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-rotate feature-card-icon" aria-hidden="true"></i>
                                 マクネマー検定
                             </h3>
-                            <p class="feature-card-description">同じ人の「事前・事後」で、賛成・反対などの割合がどう変化したか調べます</p>
+                            <p class="feature-card-description">同じ人の回答が前後で変わったか調べる</p>
                             <p class="feature-card-requirement" style="display: none;">カテゴリカル変数が2つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="chi_square" data-requires="categorical:2">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-table feature-card-icon" aria-hidden="true"></i>
                                 カイ二乗検定
                             </h3>
-                            <p class="feature-card-description">「性別」と「きのこ/たけのこ派」のように、2つのアンケート項目に偏り（関連性）があるか調べます</p>
+                            <p class="feature-card-description">2つの項目と人数の偏りを調べる</p>
                             <p class="feature-card-requirement" style="display: none;">カテゴリカル変数が2つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="fisher_exact" data-requires="categorical:2">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-crosshairs feature-card-icon" aria-hidden="true"></i>
                                 フィッシャーの正確確率検定
                             </h3>
-                            <p class="feature-card-description">アンケートの回答数が少ない（数十人など）時に、項目間の偏りを調べます</p>
+                            <p class="feature-card-description">人数の少ない2×2の表で関連を調べる</p>
                             <p class="feature-card-requirement" style="display: none;">カテゴリカル変数が2つ以上必要です</p>
                         </div>
                     </div>
@@ -618,38 +558,33 @@
                 <!-- 回帰分析・予測モデル -->
                 <div class="category-section category-prediction">
                     <div class="category-header">
-                        <div class="category-icon" aria-hidden="true"><i class="fas fa-arrow-trend-up"></i></div>
                         <div class="category-info">
                             <h3>回帰分析・予測モデル</h3>
-                            <p>結果と説明変数の関連を数式で表し、条件に応じた値や確率を予測します</p>
                         </div>
                     </div>
                     <div class="category-cards">
                         <div class="feature-card" data-analysis="regression_simple" data-requires="numeric:2">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-chart-line feature-card-icon" aria-hidden="true"></i>
                                 単回帰分析
                             </h3>
-                            <p class="feature-card-description">「勉強時間」から「テストの点数」を予測する数式を作ります</p>
+                            <p class="feature-card-description">面積から住宅価格を予測する</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が2つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="regression_multiple" data-requires="numeric:3">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-layer-group feature-card-icon" aria-hidden="true"></i>
                                 重回帰分析
                             </h3>
-                            <p class="feature-card-description">複数の説明変数から結果を予測し、他の変数を一定とした関連を調べます</p>
+                            <p class="feature-card-description">面積や築年数から住宅価格を予測する</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が3つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="logistic_regression"
                             data-requires="numeric:1,categorical:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-toggle-on feature-card-icon" aria-hidden="true"></i>
                                 ロジスティック回帰分析
                             </h3>
-                            <p class="feature-card-description">「合格・不合格」などの確率を、複数の要因から予測します</p>
+                            <p class="feature-card-description">テストの点数などから合否を予測する</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数1つ以上、カテゴリカル変数1つ以上必要です</p>
                         </div>
                     </div>
@@ -658,50 +593,81 @@
                 <!-- 多変量解析・その他 -->
                 <div class="category-section category-multivariate">
                     <div class="category-header">
-                        <div class="category-icon" aria-hidden="true"><i class="fas fa-cubes"></i></div>
                         <div class="category-info">
                             <h3>多変量解析・その他</h3>
-                            <p>アンケートの質問項目をまとめたり、複雑なデータを整理する分析手法です</p>
                         </div>
                     </div>
                     <div class="category-cards">
                         <div class="feature-card" data-analysis="factor_analysis" data-requires="numeric:3">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-sitemap feature-card-icon" aria-hidden="true"></i>
                                 因子分析
                             </h3>
-                            <p class="feature-card-description">たくさんの質問項目から、背後に隠れた共通のテーマ（因子）を見つけ出します</p>
+                            <p class="feature-card-description">質問への回答に共通する要因を探す</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が3つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="pca" data-requires="numeric:3">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-compress feature-card-icon" aria-hidden="true"></i>
                                 主成分分析 (PCA)
                             </h3>
-                            <p class="feature-card-description">たくさんの変数を少数の総合指標にまとめ、データを分かりやすくします</p>
+                            <p class="feature-card-description">多くの項目を少数の指標にまとめる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が3つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="time_series" data-requires="numeric:1">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-chart-area feature-card-icon" aria-hidden="true"></i>
                                 時系列データ分析
                             </h3>
-                            <p class="feature-card-description">売上や気温など、時間とともに変化するデータの傾向や周期を調べます</p>
+                            <p class="feature-card-description">月ごとの貸出冊数の変化を調べる</p>
                             <p class="feature-card-requirement" style="display: none;">数値変数が1つ以上必要です</p>
                         </div>
 
                         <div class="feature-card" data-analysis="text_mining" data-requires="none">
                             <h3 class="feature-card-title">
-                                <i class="fas fa-comment-dots feature-card-icon" aria-hidden="true"></i>
                                 テキストマイニング
                             </h3>
-                            <p class="feature-card-description">自由記述のアンケートなど、文章の中でよく使われる単語や傾向を調べます</p>
+                            <p class="feature-card-description">感想に多い言葉や一緒に出る言葉を探す</p>
                         </div>
                     </div>
                 </div>
 
+                <!-- ユーティリティ -->
+                <div class="category-section category-utility">
+                    <div class="category-header">
+                        <div class="category-info">
+                            <h3>データの準備・分析の相談</h3>
+                        </div>
+                    </div>
+                    <div class="category-cards">
+                        <div class="feature-card" data-analysis="analysis_support">
+                            <h3 class="feature-card-title">
+                                分析サポーター
+                            </h3>
+                            <p class="feature-card-description">目的と列から分析方法を探す</p>
+                        </div>
+
+                        <div class="feature-card" data-analysis="data_processing">
+                            <h3 class="feature-card-title">
+                                データ加工・整形
+                            </h3>
+                            <p class="feature-card-description">空欄を補う、列を作る、値を変換する</p>
+                        </div>
+
+                        <div class="feature-card" data-analysis="data_merge" data-requires="none">
+                            <h3 class="feature-card-title">
+                                データ結合
+                            </h3>
+                            <p class="feature-card-description">共通のIDで2つの表をつなぐ</p>
+                        </div>
+
+                        <div class="feature-card" data-analysis="factor_score" data-requires="none">
+                            <h3 class="feature-card-title">
+                                因子得点算出
+                            </h3>
+                            <p class="feature-card-description">質問への回答を合計、または平均する</p>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1286,8 +1252,6 @@
         <footer class="footer">
             <div class="footer-content">
                 <p>© 2022-2026 Dit-Lab.(Daiki Ito). All Rights Reserved.</p>
-                <p>easyStat: Open Source for Ubiquitous Statistics</p>
-                <p>Democratizing data, everywhere.</p>
                 <div class="footer-links">
                     <a href="https://github.com/itou-daiki/easy_stat_edu" target="_blank">
                         <i class="fab fa-github"></i> GitHub

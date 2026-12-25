@@ -638,11 +638,9 @@ export function render(container, currentData, characteristics) {
 
     container.innerHTML = `
         <div class="logistic-container">
-            <div style="background: #7c3aed; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-sign-in-alt"></i> ロジスティック回帰分析
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">2値の結果（合否、有無など）を説明変数から予測します</p>
+            <div class="analysis-title">
+                <h3>ロジスティック回帰分析</h3>
+                <p>合否のように結果が2通りの列を選び、どちらか一方が起こる確率を予測します。</p>
             </div>
 
             <!-- 分析の概要 -->

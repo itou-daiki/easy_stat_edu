@@ -732,11 +732,9 @@ function switchTestType(testType) {
 export function render(container, currentData, characteristics) {
     container.innerHTML = String.raw`
         <div class="ttest-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-vial"></i> t検定
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">検定タイプを選択して分析を実行します</p>
+            <div class="analysis-title">
+                <h3>t検定</h3>
+                <p>別々のグループを比べるか、同じ人の前後を比べるか、平均を基準値と比べるかを選びます。</p>
             </div>
 
             <div class="collapsible-section info-sections" style="margin-bottom: 2rem;">

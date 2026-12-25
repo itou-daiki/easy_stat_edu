@@ -26,38 +26,33 @@ export function getPurposes() {
     return [
         {
             key: 'compare',
-            icon: 'fa-scale-balanced',
+            diagram: 'two',
             title: pick('平均値を比較する', 'Compare averages'),
-            description: pick('グループ間や、事前・事後で平均に差があるか調べます', 'Check whether averages differ between groups or before/after'),
-            example: pick('例：男女で数学の点数に差がある？ 授業の前後で点数が上がった？', 'e.g. Do math scores differ by gender? Did scores improve after the lesson?')
+            description: pick('授業の前後で平均点は変わった？', 'Did the average score change after the lesson?')
         },
         {
             key: 'relation',
-            icon: 'fa-link',
+            diagram: 'scatter',
             title: pick('2つの数値の関係を調べる', 'Relationship between two numbers'),
-            description: pick('一方が増えると、もう一方も増える（減る）かを調べます', 'Check whether one value tends to rise or fall with another'),
-            example: pick('例：学習時間が長い人ほど点数が高い？', 'e.g. Do students who study longer score higher?')
+            description: pick('睡眠時間とスマホ時間に関係はある？', 'Is sleep related to phone use?')
         },
         {
             key: 'proportion',
-            icon: 'fa-table-cells',
+            diagram: 'count',
             title: pick('人数・割合の偏りを調べる', 'Compare counts and proportions'),
-            description: pick('カテゴリ同士の組み合わせで人数に偏りがあるか調べます', 'Check whether counts are unevenly spread across categories'),
-            example: pick('例：性別によって部活動の種類に偏りがある？', 'e.g. Does club choice differ by gender?')
+            description: pick('運動部の人の割合はクラスで違う？', 'Does the share of sports club members vary by class?')
         },
         {
             key: 'predict',
-            icon: 'fa-chart-line',
+            diagram: 'number',
             title: pick('数値から数値を予測する', 'Predict a number from another'),
-            description: pick('一方の値からもう一方の値を予測する式を作ります', 'Build an equation that predicts one value from another'),
-            example: pick('例：学習時間から点数を予測する', 'e.g. Predict test scores from study time')
+            description: pick('家庭学習時間から数学の点数を予測できる？', 'Can study time help predict math scores?')
         },
         {
             key: 'overview',
-            icon: 'fa-magnifying-glass-chart',
+            diagram: 'distribution',
             title: pick('データの全体像を見る', 'Get an overview of the data'),
-            description: pick('平均・ばらつき・グラフでデータの特徴をつかみます', 'Look at averages, spread and charts'),
-            example: pick('迷ったら、まずはここから', 'Not sure? Start here')
+            description: pick('数学の点数はどのあたりに集中している？', 'Where do most math scores fall?')
         }
     ];
 }

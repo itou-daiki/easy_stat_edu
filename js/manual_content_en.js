@@ -79,7 +79,7 @@ export const MANUAL_CONTENT_EN = `
                 <p class="fix">150 rows? Click Choose file again and open the CSV from this guide.</p>
             </div>
             <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
-                <span class="shot-frame"><img src="image/illustrations/st-file-en.png" alt="Click Choose file" width="972" height="416"><i style="left:3.46%;top:42.22%;width:93.09%;height:22.11%" aria-hidden="true"></i></span>
+                <span class="shot-frame"><img src="image/illustrations/st-file-en.png?v=20261226-stat" alt="Click Choose file" width="972" height="418"><i style="left:3.46%;top:42.43%;width:93.09%;height:22.01%" aria-hidden="true"></i></i></span>
                 <span class="shot-caption">Enlarge screenshot</span>
             </button>
         </div>
@@ -93,7 +93,7 @@ export const MANUAL_CONTENT_EN = `
                 <p>Compare the order by size with the order by price.</p>
             </div>
             <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
-                <span class="shot-frame"><img src="image/illustrations/st-rank-en.png" alt="Select Monotone relationship using ranks in Q2" width="996" height="668"><i data-focus-start style="left:3.6%;top:68%;width:74%;height:11%" aria-hidden="true"></i></span>
+                <span class="shot-frame"><img src="image/illustrations/st-rank-en.png?v=20261226-stat" alt="Select Monotone relationship using ranks in Q2" width="972" height="504"><i data-focus-start style="left:1.85%;top:63.10%;width:75.31%;height:22.22%" aria-hidden="true"></i></i></span>
                 <span class="shot-caption">Enlarge screenshot</span>
             </button>
         </div>

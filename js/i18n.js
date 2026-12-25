@@ -29,6 +29,8 @@ const ENGLISH_TEXT = new Map([
     ['ここにファイルをドラッグ＆ドロップ', 'Drag and drop a file here'],
     ['ファイルを選択', 'Choose file'],
     ['デモデータを試す', 'Try demo data'],
+    ['マクネマー検定用データ', 'McNemar test demo'],
+    ['授業の前後で「はい」「いいえ」の回答が変わったか（架空の20人）', 'Did yes/no answers change after class? (20 fictional students)'],
     ['デモデータを選択', 'Choose a demo dataset'],
     ['分析目的に合わせたデータセットを選択してください。', 'Choose a dataset that matches your analysis goal.'],
     ['クリックするとデータが読み込まれます。', 'Select a dataset to load it.'],
@@ -50,6 +52,31 @@ const ENGLISH_TEXT = new Map([
     ['学校図書館の月別貸出冊数（3年間）', 'Monthly school library loans (3 years)'],
     ['ロジスティック回帰用データ', 'Logistic-regression demo'],
     ['英検2級の合否を予測（80人）', 'Predict pass/fail on an English proficiency test (80 students)'],
+    ['目的と列から分析方法を探す', 'Find a method for your question and columns.'],
+    ['空欄を補う、列を作る、値を変換する', 'Fill gaps, create columns or transform values.'],
+    ['共通のIDで2つの表をつなぐ', 'Join two tables by a shared ID.'],
+    ['質問への回答を合計、または平均する', 'Sum or average responses to related items.'],
+    ['分布や項目の関係をグラフで見る', 'Plot distributions and relationships.'],
+    ['クラス別に回答の人数を数える', 'Count responses by class.'],
+    ['睡眠時間とスマホ時間の関係を調べる', 'Check how sleep and phone use are related.'],
+    ['2つのクラスや授業前後の平均点を比べる', 'Compare two classes or scores before and after a lesson.'],
+    ['勉強法ごとの平均点を比べる', 'Compare mean scores across study methods.'],
+    ['勉強法と学年を組み合わせて比べる', 'Compare study methods across grades.'],
+    ['別々の2グループを順位で比べる', 'Compare two independent groups using ranks.'],
+    ['別々の3グループ以上を順位で比べる', 'Compare three or more independent groups using ranks.'],
+    ['同じ人の前後の差を順位で調べる', 'Rank differences in paired measurements.'],
+    ['同じ人の回答が前後で変わったか調べる', 'Compare paired yes/no responses.'],
+    ['2つの項目と人数の偏りを調べる', 'Check the association between two categories.'],
+    ['人数の少ない2×2の表で関連を調べる', 'Test for association in a small 2×2 table.'],
+    ['面積から住宅価格を予測する', 'Predict house price from floor area.'],
+    ['面積や築年数から住宅価格を予測する', 'Predict house price from size and age.'],
+    ['テストの点数などから合否を予測する', 'Predict pass or fail from test scores.'],
+    ['質問への回答に共通する要因を探す', 'Find factors shared by several questions.'],
+    ['多くの項目を少数の指標にまとめる', 'Summarize many variables in fewer components.'],
+    ['月ごとの貸出冊数の変化を調べる', 'Track monthly changes in library loans.'],
+    ['感想に多い言葉や一緒に出る言葉を探す', 'Find frequent words and words that appear together.'],
+    ['CSV・Excel', 'CSV or Excel'],
+    ['データの準備・分析の相談', 'Prepare data and choose a method'],
     ['分析機能を選択', 'Choose an analysis'],
     ['データを用意する', 'Prepare your data'],
     ['任意', 'Optional'],
@@ -77,7 +104,7 @@ const ENGLISH_TEXT = new Map([
     ['時系列分析', 'Time-series analysis'],
     ['テキストマイニング', 'Text mining'],
     ['因子得点の算出', 'Factor score calculation'],
-    ['検定タイプを選択して分析を実行します', 'Choose a test type and run the analysis'],
+    ['別々のグループを比べるか、同じ人の前後を比べるか、平均を基準値と比べるかを選びます。', 'Compare two independent groups, paired measurements, or a sample mean with a reference value.'],
     ['分析の概要・方法', 'Overview and method'],
     ['分析ロジック・計算式詳説 (専門家向け)', 'Statistical logic and formulas'],
     ['分析ロジック・計算式詳説（専門家向け）', 'Statistical logic and formulas'],
@@ -282,7 +309,7 @@ const ENGLISH_TEXT = new Map([
     ,['テンプレートをダウンロード', 'Download template']
     ,['データファイル', 'Data file']
     ,['探索的データ分析 (EDA)', 'Exploratory data analysis (EDA)']
-    ,['データの分布や変数の関係を探索的に分析します', 'Explore distributions and relationships among variables']
+    ,['グラフで値のばらつきや、項目どうしの関係を調べます。', 'Use graphs to explore the spread of values and relationships between columns.']
     ,['軸ラベルを表示', 'Show axis labels']
     ,['グラフタイトルを表示', 'Show chart titles']
     ,['データラベルを表示', 'Show data labels']
@@ -301,15 +328,15 @@ const ENGLISH_TEXT = new Map([
     ,['カテゴリ変数の可視化', 'Categorical-variable plots']
     ,['並び替え順:', 'Sort order:']
     ,['数値変数の個別可視化', 'Numeric-variable plots']
-    ,['2つのカテゴリ変数の度数分布を集計し、関連を視覚的に確認します', 'Summarize two categorical variables and inspect their relationship visually']
+    ,['行と列に使う項目を選び、組み合わせごとの人数や割合を表にします。', 'Choose row and column categories to see counts and percentages for each combination.']
     ,['行変数:', 'Row variable:']
     ,['列変数:', 'Column variable:']
     ,['集計を実行', 'Create cross-tabulation']
-    ,['変数間の関係の強さを分析します', 'Measure the strength of relationships among variables']
+    ,['数値の列を2つ以上選び、片方が大きいほど、もう片方も大きくなるか、小さくなるかを調べます。', 'Select at least two numeric columns to check whether one tends to increase or decrease as the other increases.']
     ,['分析する変数を選択:', 'Select variables to analyze:']
     ,['相関分析を実行', 'Run correlation analysis']
     ,['一要因分散分析 (One-way ANOVA)', 'One-way ANOVA']
-    ,['3群以上の平均値の差を検定します', 'Compare means across three or more groups']
+    ,['勉強法など、1つの条件で分けた3つ以上のグループの平均を比べます。', 'Compare means across three or more groups defined by one factor, such as study method.']
     ,['対応なし（独立測度）', 'Independent measures']
     ,['異なる被験者グループ間を比較', 'Compare different groups of participants']
     ,['対応あり（反復測度）', 'Repeated measures']
@@ -322,7 +349,7 @@ const ENGLISH_TEXT = new Map([
     ,['はANOVAの前提（等分散）に基づき検出力が高い手法です。', ' has good power when the standard ANOVA equal-variance assumption holds.']
     ,['は、Welchの検定を使用し等分散性が疑われる場合に頑健です。', ' are more robust when Welch tests are used because equal variances are doubtful.']
     ,['二要因分散分析 (Two-way ANOVA)', 'Two-way ANOVA']
-    ,['2つの要因による平均の違いと、その交互作用を検定します', 'Test two main effects and their interaction']
+    ,['勉強法による平均点の差が学年で変わるかなど、2つの条件を組み合わせて調べます。', 'Examine two factors together. For example, does the difference between study methods vary by grade?']
     ,['2つの要因ともに被験者間因子（例：性別 × 学年）', 'Both factors are between-subjects (for example, gender × grade)']
     ,['2つの要因ともに被験者間因子', 'Both factors are between-subjects']
     ,['（例：性別 × 学年）', '(for example, gender × grade)']
@@ -338,45 +365,45 @@ const ENGLISH_TEXT = new Map([
     ,['要因1（行・Legend）:', 'Factor 1 (rows / legend):']
     ,['要因2（列・X軸）:', 'Factor 2 (columns / x-axis):']
     ,['二要因分散分析を実行（対応なし）', 'Run independent two-way ANOVA']
-    ,['2つの独立したグループ間の順位に基づいた差の検定を行います（ノンパラメトリック検定）', 'Compare rank distributions between two independent groups']
-    ,['3つ以上の独立したグループ間の順位に基づいた差の検定を行います（ノンパラメトリック検定）', 'Compare rank distributions across three or more independent groups']
-    ,['対応のある2群以上の順位に基づいた差の検定を行います（ノンパラメトリック検定）', 'Compare two or more paired measurements using ranks']
+    ,['別々の2グループの値をまとめて順位をつけ、順位に偏りがあるか調べます。', 'Rank all observations together and compare the ranks of two independent groups.']
+    ,['別々の3グループ以上の値をまとめて順位をつけ、順位に偏りがあるか調べます。', 'Rank all observations together and compare ranks across three or more independent groups.']
+    ,['同じ人の前後の値を選び、変化の大きさと増減の向きから、差に偏りがあるか調べます。', 'Select paired measurements to compare the direction and magnitude of changes using ranks.']
     ,['検定変数を複数選択:', 'Select test variables:']
     ,['グループ変数（カテゴリ変数、3群以上）を選択:', 'Select a grouping variable (3 or more categories):']
     ,['比較する変数を選択（対応のあるデータ、2つ以上）:', 'Select paired variables to compare (2 or more):']
-    ,['対応のある2値データの比率変化を検定します（前後比較など）', 'Test changes in paired binary responses']
+    ,['同じ人の前後の回答を選び、「はい」に変えた人数と「いいえ」に変えた人数を比べます。', 'Choose answers from the same people before and after. Compare how many changed to yes and how many to no.']
     ,['変数1（例: 授業前）:', 'Variable 1 (for example, before):']
     ,['変数2（例: 授業後）:', 'Variable 2 (for example, after):']
-    ,['2つのカテゴリ変数の独立性を検定します', 'Test the association between two categorical variables']
-    ,['小標本にも対応した条件付き確率でカテゴリ変数間の関連を検定します', 'Test association between categorical variables using exact conditional probabilities']
+    ,['クラスによって部活動への参加割合が違うかなど、2つの項目に関連があるか調べます。', 'Check whether two categories are associated, for example whether club participation varies by class.']
+    ,['人数が少ないときも、2行2列の表を使って2つの項目の関連を調べられます。', 'Use a two-by-two table to test for an association, even with small counts.']
     ,['行変数 (Group 1):', 'Row variable:']
     ,['列変数 (Group 2):', 'Column variable:']
-    ,['1つの変数から別の変数を予測します', 'Predict one numeric variable from another']
+    ,['予測に使う列を「説明変数（X）」に、予測したい列を「目的変数（Y）」に選びます。', 'Choose the input column as X and the numeric column you want to predict as Y.']
     ,['説明変数 (X):', 'Explanatory variable (X):']
     ,['目的変数 (Y):', 'Outcome variable (Y):']
-    ,['複数の変数から目的変数を予測します', 'Predict an outcome from multiple variables']
+    ,['予測したい数値の列を「目的変数」に選び、予測に使う複数の列を「説明変数」に選びます。', 'Choose a numeric outcome, then select the columns to use as predictors.']
     ,['目的変数（予測したい変数）を選択（複数可）:', 'Select outcome variables to predict (multiple allowed):']
     ,['説明変数（予測に使う変数）を選択（複数可）:', 'Select explanatory variables (multiple allowed):']
-    ,['2値の結果（合否、有無など）を説明変数から予測します', 'Predict a binary outcome from explanatory variables']
+    ,['合否のように結果が2通りの列を選び、どちらか一方が起こる確率を予測します。', 'Choose an outcome with two possible values, such as pass or fail, to predict the probability of one outcome.']
     ,['目的変数 (Y: 2値変数):', 'Outcome variable (binary Y):']
     ,['説明変数 (X: 数値変数):', 'Explanatory variables (numeric X):']
     ,['因子分析 (Factor Analysis)', 'Factor analysis']
-    ,['多数の変数の背後にある共通因子を探索します', 'Explore common factors underlying many variables']
+    ,['複数の質問を選び、回答の傾向が似ている質問に共通する要因を探ります。', 'Select several questions to explore factors that could explain similar response patterns.']
     ,['分析する変数を選択（複数選択可、3つ以上）:', 'Select variables to analyze (3 or more):']
     ,['抽出する因子数:', 'Number of factors:']
     ,['回転方法:', 'Rotation method:']
     ,['因子分析を実行', 'Run factor analysis']
     ,['主成分分析 (PCA)', 'Principal component analysis (PCA)']
-    ,['多次元データを要約して可視化します', 'Summarize and visualize multivariate data']
+    ,['数値の列を複数選び、データの特徴を少数の新しい指標にまとめます。', 'Combine several numeric columns into a smaller set of components that summarize their variation.']
     ,['分析する変数を選択（複数選択可、2つ以上）:', 'Select variables to analyze (2 or more):']
     ,['主成分分析を実行', 'Run principal component analysis']
     ,['時系列データ分析', 'Time-series analysis']
-    ,['時間の経過とともに変化するデータを分析します', 'Analyze values observed over time']
+    ,['時間の順に並んだデータで、値の増減や繰り返しのパターンを調べます。', 'Look for trends and repeating patterns in observations ordered by time.']
     ,['時間変数 (任意):', 'Time variable (optional):']
     ,['値変数 (必須):', 'Value variable (required):']
     ,['設定:', 'Settings:']
     ,['移動平均区間 (Window):', 'Moving-average window:']
-    ,['分かち書き・文書頻度・特徴語・共起関係をブラウザ内で高速に分析します', 'Analyze token frequencies, distinctive terms, and co-occurrence entirely in the browser']
+    ,['感想などの文章から、よく使われる言葉や、一緒に出てくる言葉を探します。', 'Find frequent words and words that appear together in text such as survey comments.']
     ,['データ列', 'Data column']
     ,['直接入力', 'Direct text input']
     ,['分析するテキスト変数（必須）:', 'Text variable to analyze (required):']

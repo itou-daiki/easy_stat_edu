@@ -15,11 +15,9 @@ import { bilingualHtml, createVariableSelector, createAnalysisButton, showError,
 export function render(container, data, characteristics) {
     container.innerHTML = String.raw`
         <div class="time-series-container">
-            <div style="background: #1e90ff; color: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                <h3 style="margin: 0; font-size: 1.5rem; font-weight: bold;">
-                    <i class="fas fa-chart-line"></i> 時系列データ分析
-                </h3>
-                <p style="margin: 0.5rem 0 0 0; opacity: 0.9;">時間の経過とともに変化するデータを分析します</p>
+            <div class="analysis-title">
+                <h3>時系列データ分析</h3>
+                <p>時間の順に並んだデータで、値の増減や繰り返しのパターンを調べます。</p>
             </div>
 
             <!-- 分析の概要・方法 -->
