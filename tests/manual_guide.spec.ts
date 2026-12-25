@@ -16,10 +16,12 @@ test('初回実習のCSVと答え合わせが日英でそろい、モバイル�
         await page.click('[data-locale="' + language + '"]');
         const guide = page.locator('#quick-start');
         await expect(guide).toContainText(language === 'ja' ? '順位を使った単調な関係' : 'Monotone relationship using ranks');
+        await expect(guide).toContainText(language === 'ja' ? '散布図行列' : 'Scatterplot matrix');
+        await expect(guide).toContainText(language === 'ja' ? '左下' : 'lower left');
         await expect(guide.locator('.lab-hero figure')).toBeVisible();
         await expect(guide.locator('.lab-shot:visible')).toHaveCount(3);
         await guide.locator('.lab-shot:visible').nth(1).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveAccessibleName(language === 'ja' ? /順位を使った単調な関係/ : /Monotone relationship using ranks/);
         expect(await page.getByRole('dialog').locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(450);
         const radioLeft = await page.locator('.shot-view').evaluate(view => {
             const image = view.querySelector('img')!.getBoundingClientRect();

@@ -121,7 +121,7 @@
                         <h3><b>1</b>住宅105件を読み込む</h3>
                         <p>「ファイルを選択」で <strong>regression_train.csv</strong> を開く。</p>
                         <p><strong>105行・7列</strong> →「分析を選ぶ」</p>
-                        <p class="fix">150行なら、上のCSVを保存し直そう。</p>
+                        <p class="fix">150行なら「ファイルを選択」で上のCSVを開き直そう。</p>
                     </div>
                     <button class="lab-shot" lang="ja" type="button" data-i18n-ignore aria-haspopup="dialog">
                         <span class="shot-frame"><img src="image/illustrations/st-file-ja.png" alt="「ファイルを選択」を押す" width="972" height="416"><i style="left:3.46%;top:42.22%;width:93.09%;height:22.11%" aria-hidden="true"></i></span>
@@ -130,7 +130,7 @@
                 </div>
                 <div class="lab-pair">
                     <div>
-                        <h3><b>2</b>初学者モードで順位を選ぶ</h3>
+                        <h3><b>2</b>「初学者モード」を選んで下へ</h3>
                         <dl>
                             <dt>Q1</dt><dd>2つの数値の関係を調べる</dd>
                             <dt>Q2</dt><dd><strong>順位を使った単調な関係</strong></dd>
@@ -138,7 +138,7 @@
                         <p>面積の小さい順と、価格の安い順を比べる。</p>
                     </div>
                     <button class="lab-shot" lang="ja" type="button" data-i18n-ignore aria-haspopup="dialog">
-                        <span class="shot-frame"><img src="image/illustrations/st-rank-ja.png" alt="Q2で下の選択肢に印を付ける" width="996" height="568"><i data-focus-start style="left:3.6%;top:62%;width:45%;height:13.2%" aria-hidden="true"></i></span>
+                        <span class="shot-frame"><img src="image/illustrations/st-rank-ja.png" alt="Q2で「順位を使った単調な関係」を選ぶ" width="996" height="568"><i data-focus-start style="left:3.6%;top:62%;width:45%;height:13.2%" aria-hidden="true"></i></span>
                         <span class="shot-caption">画面を拡大</span>
                     </button>
                 </div>
@@ -146,7 +146,7 @@
                     <div>
                         <h3><b>3</b>Q3は面積と価格の2列</h3>
                         <p>「面積（㎡）」と「価格（万円）」だけに印を付ける。</p>
-                        <p><strong>「分析する」→「結果へ移動」</strong></p>
+                        <p><strong>下へ進み「分析する」→「結果へ移動」</strong></p>
                     </div>
                     <button class="lab-shot" lang="ja" type="button" data-i18n-ignore aria-haspopup="dialog">
                         <span class="shot-frame"><img src="image/illustrations/st-columns.png" alt="面積と価格のチェック欄" width="992" height="222"><i style="left:1.81%;top:4.48%;width:21.84%;height:37.63%" aria-hidden="true"></i><i style="left:41.3%;top:52.87%;width:25.07%;height:37.63%" aria-hidden="true"></i></span>
@@ -156,8 +156,8 @@
                 <div class="lab-pair">
                     <div>
                         <h3><b>4</b>面積の行と価格の列の交点は？</h3>
-                        <p>星印の手前は <strong>0.918</strong>。＋1に近いほど、2つの順位が似ている。</p>
-                        <p class="fix"><strong>0.925が出たら</strong>「機能選択に戻る」でQ2を選び直し、2列を確認して再実行。</p>
+                        <p>右上と左下は同じ <strong>0.918</strong>。＋1に近いほど順位が似ている。</p>
+                        <p class="fix"><strong>0.925が出たら</strong>上の「機能選択に戻る」→ Q2で順位を選び、手順3をもう一度。</p>
                     </div>
                     <table class="matrix">
                                   <thead><tr><th scope="col">相関行列</th><th scope="col">面積</th><th scope="col" class="trace">価格</th></tr></thead>
@@ -168,7 +168,7 @@
                 <div class="lab-pair">
                     <div>
                         <h3><b>5</b>同じ82㎡で、価格差はいくら？</h3>
-                        <p>散布図で重なった点も含め、4件を比べよう。</p>
+                        <p>下へ進み「散布図行列」の左下を見る。点が重なるので、4件の価格はこの棒グラフで比べよう。</p>
                     </div>
                     <figure class="lab-diagram">
                         <figcaption>82㎡の住宅4件の価格（万円）</figcaption>
@@ -743,7 +743,7 @@
 
     <script type="module">
         import { initializeI18n } from './js/i18n.js?v=20261215-review';
-        import { initializeManualI18n } from './js/manual_i18n.js?v=20261226-visual';
+        import { initializeManualI18n } from './js/manual_i18n.js?v=20261226-route';
         initializeManualI18n();
         initializeI18n(document);
         const updateGuideTitle = () => {

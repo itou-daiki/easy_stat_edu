@@ -76,7 +76,7 @@ export const MANUAL_CONTENT_EN = `
                 <h3><b>1</b>Load 105 homes</h3>
                 <p>Click <strong>Choose file</strong> and select <strong>regression_train.csv</strong>.</p>
                 <p><strong>105 rows, 7 columns</strong> → Choose an analysis</p>
-                <p class="fix">150 rows? Download the CSV above again.</p>
+                <p class="fix">150 rows? Click Choose file again and open the CSV from this guide.</p>
             </div>
             <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
                 <span class="shot-frame"><img src="image/illustrations/st-file-en.png" alt="Click Choose file" width="972" height="416"><i style="left:3.46%;top:42.22%;width:93.09%;height:22.11%" aria-hidden="true"></i></span>
@@ -85,7 +85,7 @@ export const MANUAL_CONTENT_EN = `
         </div>
         <div class="lab-pair">
             <div>
-                <h3><b>2</b>Choose ranks in Beginner mode</h3>
+                <h3><b>2</b>Select Beginner mode and scroll down</h3>
                 <dl>
                     <dt>Q1</dt><dd>Relationship between two numbers</dd>
                     <dt>Q2</dt><dd><strong>Monotone relationship using ranks</strong></dd>
@@ -93,7 +93,7 @@ export const MANUAL_CONTENT_EN = `
                 <p>Compare the order by size with the order by price.</p>
             </div>
             <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
-                <span class="shot-frame"><img src="image/illustrations/st-rank-en.png" alt="Select the second option in Q2" width="996" height="668"><i data-focus-start style="left:3.6%;top:68%;width:74%;height:11%" aria-hidden="true"></i></span>
+                <span class="shot-frame"><img src="image/illustrations/st-rank-en.png" alt="Select Monotone relationship using ranks in Q2" width="996" height="668"><i data-focus-start style="left:3.6%;top:68%;width:74%;height:11%" aria-hidden="true"></i></span>
                 <span class="shot-caption">Enlarge screenshot</span>
             </button>
         </div>
@@ -101,7 +101,7 @@ export const MANUAL_CONTENT_EN = `
             <div>
                 <h3><b>3</b>Pick two columns in Q3</h3>
                 <p>Choose 面積（㎡） for area and 価格（万円） for price. The CSV headers stay in Japanese.</p>
-                <p><strong>Analyze → Go to results</strong></p>
+                <p><strong>Scroll down → Analyze → Go to results</strong></p>
             </div>
             <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
                 <span class="shot-frame"><img src="image/illustrations/st-columns.png" alt="Area and price checked" width="992" height="222"><i style="left:1.81%;top:4.48%;width:21.84%;height:37.63%" aria-hidden="true"></i><i style="left:41.3%;top:52.87%;width:25.07%;height:37.63%" aria-hidden="true"></i></span>
@@ -111,8 +111,8 @@ export const MANUAL_CONTENT_EN = `
         <div class="lab-pair">
             <div>
                 <h3><b>4</b>Follow the area row to the price column</h3>
-                <p>Read <strong>0.918</strong> before the stars. Values near +1 indicate similar rankings.</p>
-                <p class="fix"><strong>Got 0.925?</strong> Select Back to analyses, change Q2 to ranks, check Q3 and run again.</p>
+                <p>The upper right and lower left both show <strong>0.918</strong>. Values near +1 indicate similar rankings.</p>
+                <p class="fix"><strong>Got 0.925?</strong> Scroll up to Back to analyses, choose ranks in Q2 and repeat step 3.</p>
             </div>
             <table class="matrix">
                   <thead><tr><th scope="col">Correlation</th><th scope="col">Area</th><th scope="col" class="trace">Price</th></tr></thead>
@@ -123,7 +123,7 @@ export const MANUAL_CONTENT_EN = `
         <div class="lab-pair">
             <div>
                 <h3><b>5</b>Same 82 m². How far apart are the prices?</h3>
-                <p>Compare all four homes, including the overlapping points.</p>
+                <p>Scroll down to the lower left of the Scatterplot matrix. Some points overlap. Compare all four prices on this bar chart.</p>
             </div>
             <figure class="lab-diagram">
                 <figcaption>Prices of four 82 m² homes (¥10,000)</figcaption>
