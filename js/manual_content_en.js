@@ -1,8 +1,13 @@
 export const MANUAL_SIDEBAR_EN = `
     <div class="sidebar-group">
-        <div class="sidebar-group-title">0. START HERE</div>
-        <a href="#quick-start" class="sidebar-link"><i class="fas fa-route"></i> 3-minute workflow</a>
-        <a href="#choose-analysis" class="sidebar-link"><i class="fas fa-compass"></i> Analysis guide</a>
+        <div class="sidebar-group-title">Practice</div>
+        <a href="#quick-start" class="sidebar-link">Compare size and price</a>
+    </div>
+    <div class="sidebar-group">
+        <div class="sidebar-group-title">Reference</div>
+        <a href="#reference" class="sidebar-link">Use your own data</a>
+        <a href="#ai-assist" class="sidebar-link">AI assistance</a>
+    <a href="#choose-analysis" class="sidebar-link"><i class="fas fa-compass"></i> Analysis guide</a>
         <a href="#reporting" class="sidebar-link"><i class="fas fa-pen-nib"></i> Reporting results</a>
     </div>
     <div class="sidebar-group">
@@ -49,26 +54,62 @@ export const MANUAL_SIDEBAR_EN = `
 `;
 
 export const MANUAL_CONTENT_EN = `
-    <div class="alert-box info" style="margin-top: 0;">
-        <i class="fas fa-info-circle"></i> <strong>New to statistics?</strong><br>
-        easyStat is designed to help you get from a question to a defensible analysis without getting lost in software terminology.
-        Before running an analysis, open <strong>In plain language</strong> to review its purpose and what to inspect.
-        Afterward, open the result explanation to see the main finding, the meaning of each displayed statistic, common mistakes to avoid, and what to do next.
-    </div>
+    <section id="quick-start" class="content-section lab">
+        <p class="subject">Practice · Comparing ranks</p>
+        <h2>Do larger homes tend to cost more?</h2>
+        <p>Compare two lists of the same 105 fictional homes. How similar would the order be if you sorted one by floor area and the other by price?</p>
+        <div class="actions">
+            <a href="datasets/regression_train.csv" download><i class="fas fa-download" aria-hidden="true"></i>Download housing CSV</a>
+            <a href="index.html" target="_blank" rel="noopener">Open easyStat in a new tab <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+        </div>
+        <h3><b>1</b>Load the housing data</h3>
+        <p>Click <strong>Choose file</strong> and open <strong>regression_train.csv</strong>. Check for <strong>105 rows and 7 columns</strong>, then click <strong>Choose an analysis</strong>.</p>
+        <p class="fix">Seeing 150 rows? That file is for the machine learning exercise. Download the 105-row file above and load it instead.</p>
+        <h3><b>2</b>Answer three questions in Beginner mode</h3>
+        <p>If you see the list of methods, click <strong>Beginner mode · Choose by goal</strong>.</p>
+        <dl>
+            <dt>Q1</dt><dd>Relationship between two numbers</dd>
+            <dt>Q2</dt><dd><strong>Monotone relationship using ranks</strong></dd>
+            <dt>Q3</dt><dd>Select only the first column (floor area in m²) and the last column (price in units of ¥10,000). The CSV headers stay in Japanese.</dd>
+        </dl>
+        <p>A relationship is monotone if, as one value rises, the other only rises or only falls, allowing ties. We want to see how closely the data follow that pattern.</p>
+        <h3><b>3</b>Read across the floor area row</h3>
+        <p>Click <strong>Analyze</strong>, then <strong>Go to results</strong>. Find the cell where the first row (area) meets the second column (price) in the correlation matrix.</p>
+        <table>
+            <thead><tr><th scope="col">Correlation</th><th scope="col">Area</th><th scope="col">Price</th></tr></thead>
+            <tbody><tr><th scope="row">Area</th><td>1.000</td><td><strong>0.918**</strong></td></tr>
+            <tr><th scope="row">Price</th><td>0.918**</td><td>1.000</td></tr></tbody>
+        </table>
+        <p>The diagonal entries of 1.000 compare each column with itself. Read <strong>0.918</strong> before the stars. Identical ranks would give 1. The value is close to 1, so larger homes in this sample tended to cost more.</p>
+        <p class="fix"><strong>Got 0.925?</strong> That measures a linear relationship. Select <strong>Back to analyses</strong>, change Q2 to <strong>Monotone relationship using ranks</strong>, check both columns in Q3, and click <strong>Analyze</strong> again.</p>
+        <h3><b>4</b>Do homes of equal size cost the same?</h3>
+        <p>Four homes each measure 82 m². Their prices are 2,452, 2,910, 2,896 and 3,180 in units of ¥10,000. How far apart are the highest and lowest prices?</p>
+        <details>
+            <summary>Check your calculation and interpretation</summary>
+            <p>3,180 − 2,452 = 728 units, or <strong>¥7,280,000</strong>. A strong overall pattern still leaves many possible prices for one home. A correlation of 0.918 does not mean 91.8% accuracy.</p>
+            <p>Sample report — In 105 fictional homes, Spearman’s rank correlation between area and price was 0.918. Larger homes tended to cost more, but prices varied even among homes of equal size.</p>
+        </details>
+        <details>
+            <summary>Get help reading the results</summary>
+            <p>Before running the analysis, open the plain-language introduction. After running it, open the result explanation. These explanations work without sending data to an external service.</p>
+            <p>AI assistance is optional. You can choose a high-school, standard, or research explanation. <a href="#ai-assist">Check what you would share</a> first.</p>
+        </details>
+    </section>
 
-    <section id="quick-start" class="content-section">
-        <h2><i class="fas fa-route"></i> Start in 3 minutes</h2>
-        <p>Use this order when you are unsure. Statistical calculations, text mining, and figure generation run in your browser. easyStat does not upload your dataset to an easyStat analysis server.</p>
+    <h2 id="reference">Reference</h2>
+    <section id="own-data" class="content-section">
+        <h2>Use your own data</h2>
+        <p>Your browser runs the statistical calculations, text analysis, and chart creation. easyStat does not upload your data to an analysis server.</p>
         <div class="step-list">
             <div class="step-item"><strong>Load or enter data</strong><br>Choose an Excel or CSV file, paste a rectangular table, type directly into the grid, or use a demo dataset.</div>
             <div class="step-item"><strong>Check the data overview</strong><br>Confirm column names, inferred numeric or categorical types, row counts, and missing values.</div>
             <div class="step-item"><strong>Choose an analysis for your question</strong><br>Use the Analysis guide or the selection table below. Decide whether you are comparing groups, examining a relationship, or predicting an outcome.</div>
             <div class="step-item"><strong>Select variables and run</strong><br>Choose the outcome, predictors, grouping variables, or paired measures shown on the analysis screen.</div>
-            <div class="step-item"><strong>Read the result in order</strong><br>Use the four-step path shown in every explanation: Question, Data, Analysis, and Interpret. Check sample size and descriptive statistics, then the estimate and confidence interval, the p value, the effect size, and the graph.</div>
-            <div class="step-item"><strong>State only what the design supports</strong><br>A nonsignificant result does not prove equality, and an association by itself does not establish causation.</div>
-        </div>
-        <div class="alert-box">
-            <strong>Use generative-AI support in three steps</strong>
+            </div>
+    </section>
+
+    <section id="ai-assist" class="content-section">
+            <h2>Before using AI assistance</h2>
             <ol>
                 <li><strong>Read first:</strong> open the non-AI result explanation and identify the main result yourself.</li>
                 <li><strong>Preview what will be shared:</strong> choose For high school students, Standard, or Research and publication, then inspect the tables and summaries. Leave raw rows off unless they are genuinely needed and safe to share.</li>
@@ -79,7 +120,7 @@ export const MANUAL_CONTENT_EN = `
             <p><strong>AI cannot decide by itself:</strong> whether a relationship is causal, whether the sample represents a population, or whether unreported data-collection choices were sound.</p>
             <p>On the public site, Copy text for AI prepares the prompt in your browser; copying does not send anything externally. Screen-reader graph descriptions are left out of the prompt to avoid repeating the same results. Review it before pasting it into a service approved by your school or organization. Never submit personal information, student records, confidential material, or identifiable free text.</p>
             <p>Direct Gemini access appears only for eligible users running easyStat locally. The key remains in page memory and disappears on reload or close. The Interactions API is used with API-side conversation storage disabled, but this does not change the data-use terms of the selected service plan.</p>
-        </div>
+
         <div class="alert-box info">
             <strong>AI answer order:</strong> Start with the answer, Values behind that answer, Checks before trusting the result, What this result cannot establish, How to write it in a report, and What to do next. Each next action names where to look and what observation completes the check. A nonsignificant result is not proof of equality and should not be blamed on sample size alone.
         </div>
@@ -188,12 +229,12 @@ export const MANUAL_CONTENT_EN = `
 
     <section id="util-merge" class="content-section">
         <h2><i class="fas fa-object-group"></i> Merge data</h2>
-        <p>Join two Excel or CSV files using a shared key such as student ID. Before analysis, verify key uniqueness, unmatched rows, duplicate keys, row counts, and missing values introduced by the join.</p>
+        <p>Join two Excel or CSV files using a shared key such as student ID. Check unmatched, duplicate, and missing keys, then confirm the row count. If output names collide, change a suffix and try again.</p>
     </section>
 
     <section id="util-score" class="content-section">
         <h2><i class="fas fa-calculator"></i> Calculate scale scores</h2>
-        <p>Combine questionnaire items into factor or subscale scores, with reverse-coded items handled from the scale definition file. Combine only items intended to measure the same construct, verify the reverse-coding endpoints, and decide in advance whether the score is a sum or mean.</p>
+        <p>The app averages the available item scores for each person. Use the example scale file as a template. Enter 1 in the third column to reverse an item, or 0 or a blank for a regular item. Leave the original responses unchanged. On a five-point scale, a reversed answer of 1 becomes 5. With a regular answer of 4, the mean is 4.5. If all responses are blank, the score is blank.</p>
     </section>
 
     <section id="goal-eda" class="content-section">
@@ -227,7 +268,7 @@ export const MANUAL_CONTENT_EN = `
 
     <section id="goal-relate" class="content-section">
         <h2><i class="fas fa-project-diagram"></i> Correlation</h2>
-        <p>A correlation coefficient ranges from -1 to 1 and describes the direction and strength of a bivariate association. Inspect the scatterplot for nonlinearity, clusters, and influential values. Correlation does not establish causation and can be distorted by range restriction or confounding.</p>
+        <p>Use Pearson for a linear pattern or <a href="#quick-start">Spearman to compare ranks</a>. A U-shaped pattern can have a correlation close to zero. A correlation coefficient ranges from -1 to 1 and describes the direction and strength of a bivariate association. Inspect the scatterplot for nonlinearity, clusters, and influential values. Correlation does not establish causation and can be distorted by range restriction or confounding.</p>
     </section>
 
     <section id="goal-predict" class="content-section">

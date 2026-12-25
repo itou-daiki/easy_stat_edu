@@ -1,5 +1,5 @@
 import { getLocale } from './i18n.js?v=20261215-review';
-import { MANUAL_CONTENT_EN, MANUAL_SIDEBAR_EN } from './manual_content_en.js?v=20261216-workflow';
+import { MANUAL_CONTENT_EN, MANUAL_SIDEBAR_EN } from './manual_content_en.js?v=20261225-practice';
 
 let japaneseSidebarHtml = '';
 let japaneseContentHtml = '';
