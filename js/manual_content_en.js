@@ -100,7 +100,7 @@ export const MANUAL_CONTENT_EN = `
         <div class="lab-pair">
             <div>
                 <h3><b>3</b>Pick two columns in Q3</h3>
-                <p>Choose 面積（㎡） for area and 価格（万円） for price. The CSV headers stay in Japanese.</p>
+                <p>Select only the first box (area in m²) and the last box (price in units of ¥10,000). The CSV headers stay in Japanese.</p>
                 <p><strong>Scroll down → Analyze → Go to results</strong></p>
             </div>
             <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
@@ -194,17 +194,29 @@ export const MANUAL_CONTENT_EN = `
         <ul>
             <li>With several figures, <strong>All figures</strong> is selected first. Changing the chart type or a visibility checkbox immediately updates compatible figures. A dash in a checkbox means settings differ across figures.</li>
             <li>Choose <strong>Individual</strong>, then <strong>Edit this figure</strong> above the chart to adjust it separately. Opening the editor directly also switches to Individual.</li>
-            <li>Save a chart as a PNG with the camera icon. For a word cloud or network, use the image download button. Use <strong>Copy table</strong> under Table title or below an APA table. A hidden title is not copied.</li>
             <li>In a cross-tabulation, selecting Row %, Column %, Total %, or Count updates the table, heatmap and CSV together.</li>
+        </ul>
+        <h3>Match axis ranges and figure sizes</h3>
+        <ul>
             <li>Turn off automatic axis limits to enter a minimum or maximum. If the comparison brackets would not fit, the settings show the lowest acceptable upper limit.</li>
+            <li>To compare plots on the same scale, open <strong>Edit titles, axes and size together</strong>, select <strong>Set limits</strong>, enter both limits and click <strong>Apply to all figures</strong>. You can also set titles, axis labels, width, height and aspect ratio. Blank labels and unchanged limits preserve each figure's current value.</li>
+            <li>Narrow manual axis ranges can hide data or exaggerate differences. Prefer automatic limits for analysis, and disclose manual limits in exported figures.</li>
+        </ul>
+        <h3>Read comparison brackets and conclusions</h3>
+        <ul>
             <li>The ends of each bracket point to the two groups being compared. Read the symbol directly above that bracket and check the results table for the p-value. The height of the bracket does not indicate the size of the difference.</li>
             <li>If brackets would overlap, the chart may be taller than the requested height or aspect ratio. Figure settings show the adjusted height, which is also used for the saved image. If zooming hides the brackets, select the home icon (Reset axes) to see them again.</li>
-            <li>To compare plots on the same scale, open <strong>Edit titles, axes and size together</strong>, select <strong>Set limits</strong>, enter both limits and click <strong>Apply to all figures</strong>. You can also set titles, axis labels, width, height and aspect ratio. Blank labels and unchanged limits preserve each figure's current value.</li>
             <li>In test interpretations, yellow highlights the conclusion, including inconclusive results. It does not indicate significance. Bold teal numbers show the supporting statistics.</li>
+        </ul>
+        <h3>Switch between bar charts and box plots</h3>
+        <ul>
             <li>Mean comparisons with raw observations can switch between a bar chart with mean and standard error and a box plot with quartiles and observed values.</li>
             <li>The line inside a box marks the median. Turn on <strong>Show data labels</strong> to see its value. Hiding a group in the legend also hides the comparison brackets and significance symbols until you show all groups again. This does not change the test results.</li>
-            <li>Narrow manual axis ranges can hide data or exaggerate differences. Prefer automatic limits for analysis, and disclose manual limits in exported figures.</li>
+        </ul>
+        <h3>Save a figure, table or the full report</h3>
+        <ul>
             <li>Before saving, check titles, labels, legends, color keys, clipping, and overlapping text.</li>
+            <li>Save a chart as a PNG with the camera icon. For a word cloud or network, use the image download button. Use <strong>Copy table</strong> under Table title or below an APA table. A hidden title is not copied.</li>
             <li>To keep the full result, use the browser's print command and save as PDF. Input fields and action buttons are omitted so that result tables, interpretations, and figures remain. Check page breaks and clipped text in print preview before saving.</li>
         </ul>
     </section>
@@ -342,15 +354,25 @@ export const MANUAL_CONTENT_EN = `
         <h2><i class="fas fa-font"></i> Time series and text mining</h2>
         <p><strong>Time series:</strong> ensure observations are correctly ordered, then inspect the raw series, moving average, and autocorrelation. A visible trend or recurring pattern is descriptive and does not by itself identify a cause.</p>
         <p><strong>Text mining:</strong> select a text column or enter one document per line. Review term frequency, document frequency, TF-IDF, estimated part-of-speech rankings, KWIC, word clouds, and co-occurrence.</p>
+        <h3>Prepare and group terms</h3>
         <ul>
             <li>Fast segmentation estimates parts of speech. Choose MeCab to group Japanese inflections by dictionary form. It loads about 14 MB on first use and runs locally. Select parts of speech and custom terms in the extraction settings.</li>
             <li>After analysis, open <strong>Review synonyms and spellings</strong>. Compare examples and choose a label. Use <strong>Merge and recount</strong> only when both terms mean the same thing for your question. Otherwise, keep them separate. Choose two terms manually for pairs not suggested. If a phrase was split, use <strong>Extract as one term</strong> before comparing it.</li>
             <li>Grouping preserves the original text. Two spellings used once in the same response count as two occurrences in one document. Groups apply across categories. Use <strong>Undo merge</strong> to restore the separate counts. Changing the input, selected columns, tokenizer or extraction settings, or leaving the analysis resets your choices. Record the groupings and reasons in your report.</li>
+        </ul>
+        <h3>Check suggestions from ChatGPT</h3>
+        <ul>
             <li>Under <strong>Review synonyms and spellings</strong>, choose <strong>Get suggestions from ChatGPT</strong>. Only terms are included, not sentences or categories. Filtering can miss private names. Remove any sensitive terms, one line at a time, before confirming. <strong>Ask ChatGPT</strong> includes the terms in a link. Choose <strong>Copy prompt</strong> instead to keep them out of the URL. Neither option needs an API key in easyStat.</li>
             <li>Paste the reply (for example <code>[["smartphone","smart phone"]]</code>) and select <strong>Review suggestions</strong>. Compare the original examples and choose which groups and display terms to use. Only <strong>Merge selected groups and recount</strong> changes the counts. <code>[]</code> means no suggestions. Unknown terms, overlapping groups and terms marked to stay separate are skipped.</li>
+        </ul>
+        <h3>Read word clouds and networks</h3>
+        <ul>
             <li>Word clouds use term frequency, TF-IDF, or a group’s adjusted residual. Color indicates part of speech.</li>
             <li>If 4 of the 10 sentences containing either term contain both, Jaccard similarity is 0.4. Repetition within a unit counts once. Document units allow matches across sentences in the same response.</li>
             <li>Circle size represents frequency. Solid lines join terms in a community, dashed lines link communities. Read edges and original contexts, not distances. Top edges include ties. A coefficient threshold replaces the edge count limit.</li>
+        </ul>
+        <h3>Compare categories</h3>
+        <ul>
             <li>In category analysis, squares are groups. Circle color shows the number of linked groups. Adjusting group means changes edge selection and width. Open Edge counts and calculations for raw and adjusted values.</li>
             <li>Compare document rates when group sizes differ. Distinctive terms with higher rates than in other groups are ranked by Jaccard. Check original contexts in KWIC. Extraction and layout can differ from KH Coder.</li>
         </ul>
