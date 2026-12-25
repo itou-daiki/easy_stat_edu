@@ -16,6 +16,20 @@ test('初回実習のCSVと答え合わせが日英でそろい、モバイル�
         await page.click('[data-locale="' + language + '"]');
         const guide = page.locator('#quick-start');
         await expect(guide).toContainText(language === 'ja' ? '順位を使った単調な関係' : 'Monotone relationship using ranks');
+        await expect(guide.locator('.lab-hero figure')).toBeVisible();
+        await expect(guide.locator('.lab-shot:visible')).toHaveCount(3);
+        await guide.locator('.lab-shot:visible').nth(1).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        expect(await page.getByRole('dialog').locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(450);
+        const radioLeft = await page.locator('.shot-view').evaluate(view => {
+            const image = view.querySelector('img')!.getBoundingClientRect();
+            // The selected radio button is 36px from the left in the 498px-wide Q2 capture.
+            return image.left + image.width * 36 / 498 - view.getBoundingClientRect().left;
+        });
+        expect(radioLeft).toBeGreaterThan(12);
+        expect(radioLeft).toBeLessThan(80);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toBeHidden();
         await expect(guide.locator('table')).toContainText('0.918');
         await expect(guide.locator('.fix').last()).toContainText('0.925');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

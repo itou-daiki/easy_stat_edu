@@ -13,8 +13,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&amp;display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/easy-suite.css?v=20261225-classroom">
-    <link rel="stylesheet" href="css/manual-guide.css?v=20261225-practice">
-    <script src="js/manual_guide.js?v=20261225-practice" defer></script>
+    <link rel="stylesheet" href="css/manual-guide.css?v=20261226-visual">
+    <script src="js/manual_guide.js?v=20261226-visual" defer></script>
 </head>
 <body data-suite="stat">
     <header class="guide-bar">
@@ -99,47 +99,101 @@
         </details>
 
         <main class="content-area">
-
             <section id="quick-start" class="content-section lab">
-                <p class="subject">実習　順位で比べる</p>
-                <h2>広い家ほど、価格も高い？</h2>
-                <p>架空の住宅105件を、広い順と高い順に並べたとき、どのくらい順番が似ているかを調べます。</p>
-                <div class="actions">
-                    <a href="datasets/regression_train.csv" download><i class="fas fa-download" aria-hidden="true"></i>住宅のCSVを保存</a>
-                    <a href="index.html" target="_blank" rel="noopener">easyStatを別タブで開く <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                <div class="lab-hero">
+                    <div>
+                        <p class="subject">実習　順位で比べる</p>
+                        <h2>広い家ほど、価格も高い？</h2>
+                        <p>点1つが家1軒。105軒の並びを見よう。</p>
+                        <div class="actions">
+                            <a href="datasets/regression_train.csv" download><i class="fas fa-download" aria-hidden="true"></i>住宅のCSVを保存</a>
+                            <a href="index.html" target="_blank" rel="noopener">easyStatを別タブで開く <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                        </div>
+                    </div>
+                    <figure>
+                        <figcaption>価格（万円）</figcaption>
+                        <img width="406" height="242" src="image/manual/housing.svg" alt="架空の住宅105件の散布図。広い家ほど高い傾向があり、面積82㎡の4件は価格が異なる。">
+                        <div class="legend"><span class="focus-note">◆ 82㎡の4件</span><b>面積（㎡）</b></div>
+                    </figure>
                 </div>
-                <h3><b>1</b>住宅の表を読み込む</h3>
-                <p>「ファイルを選択」で <strong>regression_train.csv</strong> を開きます。<strong>105行・7列</strong>と表示されたら「分析を選ぶ」を押します。</p>
-                <p class="fix">150行なら、機械学習の実習用です。上のボタンから105行のCSVを保存し直しましょう。</p>
-                <h3><b>2</b>「初学者モード」で3つの質問に答える</h3>
-                <p>手法の一覧が出たら「初学者モード　目的から選ぶ」を押します。</p>
-                <dl>
-                    <dt>Q1</dt><dd>2つの数値の関係を調べる</dd>
-                    <dt>Q2</dt><dd><strong>順位を使った単調な関係</strong></dd>
-                    <dt>Q3</dt><dd>「面積（㎡）」と「価格（万円）」の2列だけ</dd>
-                </dl>
-                <p>「単調」は、片方が大きくなるにつれて、もう片方も増え続けるか、減り続けることです。ここでは、その傾向がどれくらい強いかを調べます。</p>
-                <h3><b>3</b>相関行列で、面積の行を右にたどる</h3>
-                <p>「分析する」→「結果へ移動」の順に押します。相関行列の「面積」の行と「価格」の列が交わるところを探しましょう。</p>
-                <table>
-                    <thead><tr><th scope="col">相関行列</th><th scope="col">面積</th><th scope="col">価格</th></tr></thead>
-                    <tbody><tr><th scope="row">面積</th><td>1.000</td><td><strong>0.918**</strong></td></tr>
-                    <tr><th scope="row">価格</th><td>0.918**</td><td>1.000</td></tr></tbody>
-                </table>
-                <p>1.000は同じ列どうしを比べた値です。今回は星印の手前の <strong>0.918</strong> を読みます。順位が完全に一致すると1になるので、この105件では広い家ほど高い傾向が強いと読めます。</p>
-                <p class="fix"><strong>0.925が出たら</strong>、値の直線的な関係を見ています。「機能選択に戻る」でQ2を「順位を使った単調な関係」に変え、Q3の2列を確かめて再度「分析する」を押してください。</p>
-                <h3><b>4</b>同じ広さなら、価格も同じ？</h3>
-                <p>82㎡の家が4件あります。価格は2,452万円、2,910万円、2,896万円、3,180万円です。最高と最低でいくら違いますか。</p>
+                <div class="lab-pair">
+                    <div>
+                        <h3><b>1</b>住宅105件を読み込む</h3>
+                        <p>「ファイルを選択」で <strong>regression_train.csv</strong> を開く。</p>
+                        <p><strong>105行・7列</strong> →「分析を選ぶ」</p>
+                        <p class="fix">150行なら、上のCSVを保存し直そう。</p>
+                    </div>
+                    <button class="lab-shot" lang="ja" type="button" data-i18n-ignore aria-haspopup="dialog">
+                        <span class="shot-frame"><img src="image/illustrations/st-file-ja.png" alt="「ファイルを選択」を押す" width="972" height="416"><i style="left:3.46%;top:42.22%;width:93.09%;height:22.11%" aria-hidden="true"></i></span>
+                        <span class="shot-caption">画面を拡大</span>
+                    </button>
+                </div>
+                <div class="lab-pair">
+                    <div>
+                        <h3><b>2</b>初学者モードで順位を選ぶ</h3>
+                        <dl>
+                            <dt>Q1</dt><dd>2つの数値の関係を調べる</dd>
+                            <dt>Q2</dt><dd><strong>順位を使った単調な関係</strong></dd>
+                        </dl>
+                        <p>面積の小さい順と、価格の安い順を比べる。</p>
+                    </div>
+                    <button class="lab-shot" lang="ja" type="button" data-i18n-ignore aria-haspopup="dialog">
+                        <span class="shot-frame"><img src="image/illustrations/st-rank-ja.png" alt="Q2で下の選択肢に印を付ける" width="996" height="568"><i data-focus-start style="left:3.6%;top:62%;width:45%;height:13.2%" aria-hidden="true"></i></span>
+                        <span class="shot-caption">画面を拡大</span>
+                    </button>
+                </div>
+                <div class="lab-pair">
+                    <div>
+                        <h3><b>3</b>Q3は面積と価格の2列</h3>
+                        <p>「面積（㎡）」と「価格（万円）」だけに印を付ける。</p>
+                        <p><strong>「分析する」→「結果へ移動」</strong></p>
+                    </div>
+                    <button class="lab-shot" lang="ja" type="button" data-i18n-ignore aria-haspopup="dialog">
+                        <span class="shot-frame"><img src="image/illustrations/st-columns.png" alt="面積と価格のチェック欄" width="992" height="222"><i style="left:1.81%;top:4.48%;width:21.84%;height:37.63%" aria-hidden="true"></i><i style="left:41.3%;top:52.87%;width:25.07%;height:37.63%" aria-hidden="true"></i></span>
+                        <span class="shot-caption">画面を拡大</span>
+                    </button>
+                </div>
+                <div class="lab-pair">
+                    <div>
+                        <h3><b>4</b>面積の行と価格の列の交点は？</h3>
+                        <p>星印の手前は <strong>0.918</strong>。＋1に近いほど、2つの順位が似ている。</p>
+                        <p class="fix"><strong>0.925が出たら</strong>「機能選択に戻る」でQ2を選び直し、2列を確認して再実行。</p>
+                    </div>
+                    <table class="matrix">
+                                  <thead><tr><th scope="col">相関行列</th><th scope="col">面積</th><th scope="col" class="trace">価格</th></tr></thead>
+                                  <tbody><tr><th scope="row" class="trace">面積</th><td>1.000</td><td class="match">0.918<sup>**</sup></td></tr>
+                                  <tr><th scope="row">価格</th><td>0.918**</td><td>1.000</td></tr></tbody>
+                              </table>
+                </div>
+                <div class="lab-pair">
+                    <div>
+                        <h3><b>5</b>同じ82㎡で、価格差はいくら？</h3>
+                        <p>散布図で重なった点も含め、4件を比べよう。</p>
+                    </div>
+                    <figure class="lab-diagram">
+                        <figcaption>82㎡の住宅4件の価格（万円）</figcaption>
+                        <ul class="price-list">
+                            <li style="--price:2452">2,452</li>
+                            <li style="--price:2896">2,896</li>
+                            <li style="--price:2910">2,910</li>
+                            <li style="--price:3180">3,180</li>
+                        </ul>
+                    </figure>
+                </div>
                 <details>
-                    <summary>差を計算してから、答えと説明を開く</summary>
-                    <p>3,180 − 2,452 ＝ <strong>728万円</strong>。全体に強い関係があっても、面積だけでは1軒の価格は決まりません。0.918を「価格を91.8％当てられる」とは読めません。</p>
-                    <p>報告例　「架空の住宅105件で、面積と価格のスピアマンの順位相関係数は0.918だった。広い家ほど高い傾向があったが、面積が同じでも価格には差があった。」</p>
+                    <summary>答え合わせ　同じ面積なら、価格は決まる？</summary>
+                    <p>3,180 − 2,452 ＝ <strong>728万円</strong>。広い家ほど高い傾向があっても、面積だけでは価格は決まらない。</p>
+                    <p>この105件のスピアマンの順位相関係数は0.918。「価格を91.8％当てられる」という意味ではない。</p>
                 </details>
                 <details>
-                    <summary>2つの「簡単に説明すると」を必要なときだけ開く</summary>
-                    <p>実行前は「この分析を簡単に説明すると」、実行後は「今回の結果を簡単に説明すると」を開きます。この説明を開くだけで外部通信は行いません。</p>
-                    <p>生成AI支援は任意です。「高校生向け（やさしく）」「標準」「研究・論文向け（詳しく）」から説明を選べます。使う前に<a href="#ai-assist">送信内容の確認方法</a>を読みましょう。</p>
+                    <summary>「単調」とは？　なぜ1.000がある？</summary>
+                    <p>一方が大きくなると他方も増え続けるか、減り続けるのが単調な関係。表の1.000は同じ項目どうしを比べた値。</p>
                 </details>
+                <details>
+                                <summary>2つの「簡単に説明すると」を必要なときだけ開く</summary>
+                                <p>実行前は「この分析を簡単に説明すると」、実行後は「今回の結果を簡単に説明すると」を開きます。この説明を開くだけで外部通信は行いません。</p>
+                                <p>生成AI支援は任意です。「高校生向け（やさしく）」「標準」「研究・論文向け（詳しく）」から説明を選べます。使う前に<a href="#ai-assist">送信内容の確認方法</a>を読みましょう。</p>
+                            </details>
             </section>
 
             <h2 id="reference">機能別ガイド</h2>
@@ -689,7 +743,7 @@
 
     <script type="module">
         import { initializeI18n } from './js/i18n.js?v=20261215-review';
-        import { initializeManualI18n } from './js/manual_i18n.js?v=20261225-practice';
+        import { initializeManualI18n } from './js/manual_i18n.js?v=20261226-visual';
         initializeManualI18n();
         initializeI18n(document);
         const updateGuideTitle = () => {

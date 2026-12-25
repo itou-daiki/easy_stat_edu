@@ -55,45 +55,100 @@ export const MANUAL_SIDEBAR_EN = `
 
 export const MANUAL_CONTENT_EN = `
     <section id="quick-start" class="content-section lab">
-        <p class="subject">Practice · Comparing ranks</p>
-        <h2>Do larger homes tend to cost more?</h2>
-        <p>Compare two lists of the same 105 fictional homes. How similar would the order be if you sorted one by floor area and the other by price?</p>
-        <div class="actions">
-            <a href="datasets/regression_train.csv" download><i class="fas fa-download" aria-hidden="true"></i>Download housing CSV</a>
-            <a href="index.html" target="_blank" rel="noopener">Open easyStat in a new tab <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+        <div class="lab-hero">
+            <div>
+                <p class="subject">Practice · Compare ranks</p>
+                <h2>Do larger homes cost more?</h2>
+                <p>Each dot represents one of 105 homes.</p>
+                <div class="actions">
+                    <a href="datasets/regression_train.csv" download><i class="fas fa-download" aria-hidden="true"></i>Download housing CSV</a>
+                    <a href="index.html" target="_blank" rel="noopener">Open easyStat in a new tab <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                </div>
+            </div>
+            <figure>
+                <figcaption>Price (¥10,000)</figcaption>
+                <img width="406" height="242" src="image/manual/housing.svg" alt="Scatter plot of 105 fictional homes. Larger homes tend to cost more and four homes of 82 m² have different prices.">
+                <div class="legend"><span class="focus-note">◆ Four at 82 m²</span><b>Area (m²)</b></div>
+            </figure>
         </div>
-        <h3><b>1</b>Load the housing data</h3>
-        <p>Click <strong>Choose file</strong> and open <strong>regression_train.csv</strong>. Check for <strong>105 rows and 7 columns</strong>, then click <strong>Choose an analysis</strong>.</p>
-        <p class="fix">Seeing 150 rows? That file is for the machine learning exercise. Download the 105-row file above and load it instead.</p>
-        <h3><b>2</b>Answer three questions in Beginner mode</h3>
-        <p>If you see the list of methods, click <strong>Beginner mode · Choose by goal</strong>.</p>
-        <dl>
-            <dt>Q1</dt><dd>Relationship between two numbers</dd>
-            <dt>Q2</dt><dd><strong>Monotone relationship using ranks</strong></dd>
-            <dt>Q3</dt><dd>Select only the first column (floor area in m²) and the last column (price in units of ¥10,000). The CSV headers stay in Japanese.</dd>
-        </dl>
-        <p>A relationship is monotone if, as one value rises, the other only rises or only falls, allowing ties. We want to see how closely the data follow that pattern.</p>
-        <h3><b>3</b>Read across the floor area row</h3>
-        <p>Click <strong>Analyze</strong>, then <strong>Go to results</strong>. Find the cell where the first row (area) meets the second column (price) in the correlation matrix.</p>
-        <table>
-            <thead><tr><th scope="col">Correlation</th><th scope="col">Area</th><th scope="col">Price</th></tr></thead>
-            <tbody><tr><th scope="row">Area</th><td>1.000</td><td><strong>0.918**</strong></td></tr>
-            <tr><th scope="row">Price</th><td>0.918**</td><td>1.000</td></tr></tbody>
-        </table>
-        <p>The diagonal entries of 1.000 compare each column with itself. Read <strong>0.918</strong> before the stars. Identical ranks would give 1. The value is close to 1, so larger homes in this sample tended to cost more.</p>
-        <p class="fix"><strong>Got 0.925?</strong> That measures a linear relationship. Select <strong>Back to analyses</strong>, change Q2 to <strong>Monotone relationship using ranks</strong>, check both columns in Q3, and click <strong>Analyze</strong> again.</p>
-        <h3><b>4</b>Do homes of equal size cost the same?</h3>
-        <p>Four homes each measure 82 m². Their prices are 2,452, 2,910, 2,896 and 3,180 in units of ¥10,000. How far apart are the highest and lowest prices?</p>
+        <div class="lab-pair">
+            <div>
+                <h3><b>1</b>Load 105 homes</h3>
+                <p>Click <strong>Choose file</strong> and select <strong>regression_train.csv</strong>.</p>
+                <p><strong>105 rows, 7 columns</strong> → Choose an analysis</p>
+                <p class="fix">150 rows? Download the CSV above again.</p>
+            </div>
+            <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
+                <span class="shot-frame"><img src="image/illustrations/st-file-en.png" alt="Click Choose file" width="972" height="416"><i style="left:3.46%;top:42.22%;width:93.09%;height:22.11%" aria-hidden="true"></i></span>
+                <span class="shot-caption">Enlarge screenshot</span>
+            </button>
+        </div>
+        <div class="lab-pair">
+            <div>
+                <h3><b>2</b>Choose ranks in Beginner mode</h3>
+                <dl>
+                    <dt>Q1</dt><dd>Relationship between two numbers</dd>
+                    <dt>Q2</dt><dd><strong>Monotone relationship using ranks</strong></dd>
+                </dl>
+                <p>Compare the order by size with the order by price.</p>
+            </div>
+            <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
+                <span class="shot-frame"><img src="image/illustrations/st-rank-en.png" alt="Select the second option in Q2" width="996" height="668"><i data-focus-start style="left:3.6%;top:68%;width:74%;height:11%" aria-hidden="true"></i></span>
+                <span class="shot-caption">Enlarge screenshot</span>
+            </button>
+        </div>
+        <div class="lab-pair">
+            <div>
+                <h3><b>3</b>Pick two columns in Q3</h3>
+                <p>Choose 面積（㎡） for area and 価格（万円） for price. The CSV headers stay in Japanese.</p>
+                <p><strong>Analyze → Go to results</strong></p>
+            </div>
+            <button class="lab-shot" lang="en" type="button" data-i18n-ignore aria-haspopup="dialog">
+                <span class="shot-frame"><img src="image/illustrations/st-columns.png" alt="Area and price checked" width="992" height="222"><i style="left:1.81%;top:4.48%;width:21.84%;height:37.63%" aria-hidden="true"></i><i style="left:41.3%;top:52.87%;width:25.07%;height:37.63%" aria-hidden="true"></i></span>
+                <span class="shot-caption">Enlarge screenshot</span>
+            </button>
+        </div>
+        <div class="lab-pair">
+            <div>
+                <h3><b>4</b>Follow the area row to the price column</h3>
+                <p>Read <strong>0.918</strong> before the stars. Values near +1 indicate similar rankings.</p>
+                <p class="fix"><strong>Got 0.925?</strong> Select Back to analyses, change Q2 to ranks, check Q3 and run again.</p>
+            </div>
+            <table class="matrix">
+                  <thead><tr><th scope="col">Correlation</th><th scope="col">Area</th><th scope="col" class="trace">Price</th></tr></thead>
+                  <tbody><tr><th scope="row" class="trace">Area</th><td>1.000</td><td class="match">0.918<sup>**</sup></td></tr>
+                  <tr><th scope="row">Price</th><td>0.918**</td><td>1.000</td></tr></tbody>
+              </table>
+        </div>
+        <div class="lab-pair">
+            <div>
+                <h3><b>5</b>Same 82 m². How far apart are the prices?</h3>
+                <p>Compare all four homes, including the overlapping points.</p>
+            </div>
+            <figure class="lab-diagram">
+                <figcaption>Prices of four 82 m² homes (¥10,000)</figcaption>
+                <ul class="price-list">
+                    <li style="--price:2452">2,452</li>
+                    <li style="--price:2896">2,896</li>
+                    <li style="--price:2910">2,910</li>
+                    <li style="--price:3180">3,180</li>
+                </ul>
+            </figure>
+        </div>
         <details>
-            <summary>Check your calculation and interpretation</summary>
-            <p>3,180 − 2,452 = 728 units, or <strong>¥7,280,000</strong>. A strong overall pattern still leaves many possible prices for one home. A correlation of 0.918 does not mean 91.8% accuracy.</p>
-            <p>Sample report — In 105 fictional homes, Spearman’s rank correlation between area and price was 0.918. Larger homes tended to cost more, but prices varied even among homes of equal size.</p>
+            <summary>Check your answer. Does size alone determine price?</summary>
+            <p>3,180 − 2,452 = 728 units, or <strong>¥7,280,000</strong>. Larger homes tended to cost more, yet equal-sized homes had different prices.</p>
+            <p>Spearman’s rank correlation was 0.918 for these 105 homes. This says nothing about predicting prices with 91.8% accuracy.</p>
         </details>
         <details>
-            <summary>Get help reading the results</summary>
-            <p>Before running the analysis, open the plain-language introduction. After running it, open the result explanation. These explanations work without sending data to an external service.</p>
-            <p>AI assistance is optional. You can choose a high-school, standard, or research explanation. <a href="#ai-assist">Check what you would share</a> first.</p>
+            <summary>What does monotone mean? Why does 1.000 appear?</summary>
+            <p>A monotone relationship goes in only one direction as the other value increases, allowing ties. The 1.000 entries compare each column with itself.</p>
         </details>
+        <details>
+                <summary>Get help reading the results</summary>
+                <p>Before running the analysis, open the plain-language introduction. After running it, open the result explanation. These explanations work without sending data to an external service.</p>
+                <p>AI assistance is optional. You can choose a high-school, standard, or research explanation. <a href="#ai-assist">Check what you would share</a> first.</p>
+            </details>
     </section>
 
     <h2 id="reference">Reference</h2>
