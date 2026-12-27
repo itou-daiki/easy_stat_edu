@@ -46,3 +46,14 @@ test('動的リソースの失敗をタイムアウト後に再試行できる',
     expect(result.attempts).toHaveLength(2);
     expect(result.remainingScripts).toBe(0);
 });
+
+test('統計用ライブラリが利用できないときは未初期化の分析を開始せず再試行を案内する', async ({ page }) => {
+    await page.route('**/jstat*.min.js', route => route.abort());
+    await page.goto('/');
+    await expect(page.locator('#loading-error')).toBeVisible();
+    await expect(page.locator('#main-app')).toBeHidden();
+    await expect(page.locator('#main-data-file')).toBeDisabled();
+    await page.unroute('**/jstat*.min.js');
+    await page.getByRole('button', { name: '再読み込み' }).click();
+    await expect(page.locator('#main-data-file')).toBeEnabled({ timeout: 20000 });
+});

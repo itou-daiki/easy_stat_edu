@@ -27,11 +27,30 @@ export function readFirstWorksheet(source, options) {
 
 // データ結合と因子得点の独立したアップロード画面でも、メイン画面と同じ規則で読む。
 export async function readUploadedFile(file) {
+    if (!/\.(csv|xlsx?)$/i.test(file.name)) {
+        throw new Error('CSV / Excel (.csv, .xlsx, .xls)');
+    }
     const csv = /\.csv$/i.test(file.name);
     const source = csv ? decodeCsv(await file.arrayBuffer()) : await file.arrayBuffer();
     const sheet = readFirstWorksheet(source, csv ? { type: 'string', raw: true } : { type: 'array' });
     // Both tools read the schema from the first row. Retain every header there.
     return XLSX.utils.sheet_to_json(sheet, { defval: null });
+}
+
+// Upload slots are independent. Ignore replies from an old selection or closed view.
+const activeUploads = new WeakMap();
+export async function readLatestUpload(input, file) {
+    input.value = '';
+    const request = Symbol();
+    activeUploads.set(input, request);
+    const current = () => input.isConnected && activeUploads.get(input) === request;
+    try {
+        const data = await readUploadedFile(file);
+        return current() ? data : null;
+    } catch (error) {
+        if (current()) throw error;
+        return null;
+    }
 }
 
 /** Decode Japanese spreadsheets exported as CSV without replacement characters. */

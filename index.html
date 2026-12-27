@@ -31,7 +31,7 @@
     <script type="importmap">
         {
             "imports": {
-                "./js/utils/data_input.js": "./js/utils/data_input.js?v=20261225-classroom",
+                "./js/utils/data_input.js": "./js/utils/data_input.js?v=20261227-data",
                 "./js/utils.js": "./js/utils.js?v=20261225-classroom",
                 "./js/components/MultiSelect.js": "./js/components/MultiSelect.js?v=20261216-workflow",
                 "./js/analyses/anova_two_way/helpers.js": "./js/analyses/anova_two_way/helpers.js?v=20261216-brackets",
@@ -51,8 +51,8 @@
             }
         }
     </script>
-    <script type="module" src="js/main.js?v=20261226-stat"></script>
-    <link rel="stylesheet" href="css/easy-suite.css?v=20261225-classroom">
+    <script type="module" src="js/main.js?v=20261227-data"></script>
+    <link rel="stylesheet" href="css/easy-suite.css?v=20261227-data">
     <link rel="stylesheet" href="css/analysis-suite.css?v=20261226-stat">
 </head>
 
@@ -173,7 +173,7 @@
         </div>
     </dialog>
     <script>
-        const showStartupError = function (message, allowRetry = true) {
+        window.showStartupError = function (message, allowRetry = true) {
             const loadingScreen = document.getElementById('loading-screen');
             if (loadingScreen && loadingScreen.style.display !== 'none') {
                 const errorDiv = document.getElementById('loading-error');
@@ -195,13 +195,13 @@
             }
         };
         window.addEventListener('error', function (event) {
-            showStartupError(`起動に必要なファイルを読み込めませんでした。通信状態を確認してください。${event.message ? ` (${event.message})` : ''}`);
+            window.showStartupError(`起動に必要なファイルを読み込めませんでした。通信状態を確認してください。${event.message ? ` (${event.message})` : ''}`);
             console.error('Startup Error:', event.error || event.target);
         }, true);
         window.setTimeout(() => {
             const loadingScreen = document.getElementById('loading-screen');
             if (loadingScreen && loadingScreen.style.display !== 'none') {
-                showStartupError('読み込みに時間がかかっています。通信状態を確認して、再読み込みしてください。');
+                window.showStartupError('読み込みに時間がかかっています。通信状態を確認して、再読み込みしてください。');
             }
         }, 15000);
     </script>
@@ -380,6 +380,7 @@
                     </div>
                 </div>
             </div>
+            <div id="data-load-error" role="alert" data-i18n-ignore hidden></div>
             <div class="data-ready">
                 <div id="main-file-info" class="file-info" style="display: none;"></div>
                 <button type="button" id="go-to-analysis" hidden>
@@ -1251,12 +1252,15 @@
         <!-- フッター -->
         <footer class="footer">
             <div class="footer-content">
-                <p>© 2022-2026 Dit-Lab.(Daiki Ito). All Rights Reserved.</p>
+                <a class="dit-lab-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer">
+                    <img src="image/dit-lab.png" width="80" height="80" loading="lazy" alt="Dit-Lab">
+                </a>
+                <p>© 2022-2026 Dit-Lab (Daiki Ito). All Rights Reserved.</p>
                 <div class="footer-links">
-                    <a href="https://github.com/itou-daiki/easy_stat_edu" target="_blank">
+                    <a href="https://github.com/itou-daiki/easy_stat_edu" target="_blank" rel="noopener noreferrer">
                         <i class="fab fa-github"></i> GitHub
                     </a>
-                    <a href="https://forms.gle/G5sMYm7dNpz2FQtU9" target="_blank">
+                    <a href="https://forms.gle/G5sMYm7dNpz2FQtU9" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-comment"></i> フィードバック
                     </a>
                 </div>
@@ -1265,8 +1269,8 @@
     </div>
 
     <!-- JavaScript Libraries -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jstat@1.9.6/dist/jstat.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/jstat@1.9.6/dist/jstat.min.js"></script>
 </body>
 
 </html>

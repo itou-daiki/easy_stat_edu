@@ -1,5 +1,5 @@
 import { getLocale } from '../i18n.js';
-import { readUploadedFile, resultsCsv } from '../utils/data_input.js';
+import { readLatestUpload, resultsCsv } from '../utils/data_input.js';
 import { escapeHtml, isMissingCell, toNumericCell } from '../utils.js';
 
 // ==========================================
@@ -241,6 +241,14 @@ function downloadResultExcel(data, fileName) {
 // ==========================================
 // Render (Module Entry Point)
 // ==========================================
+function clearResult() {
+    factorResult = null;
+    document.getElementById('fs-result-section').style.display = 'none';
+    document.getElementById('fs-download-section').style.display = 'none';
+    document.getElementById('fs-summary').replaceChildren();
+    document.getElementById('fs-result').replaceChildren();
+}
+
 export function render(container, currentData, dataCharacteristics) {
     // Reset state
     scaleInfoData = null;
@@ -428,6 +436,7 @@ export function render(container, currentData, dataCharacteristics) {
         downloadScaleTemplate();
     });
 
+    document.getElementById('fs-n-scale').addEventListener('input', clearResult);
     // Calculate button
     document.getElementById('fs-calculate-btn').addEventListener('click', executeCalculation);
 
@@ -459,8 +468,14 @@ export function render(container, currentData, dataCharacteristics) {
 // File Upload Handlers
 // ==========================================
 async function handleScaleUpload(file) {
+    clearResult();
+    scaleInfoData = null;
+    document.getElementById('fs-controls-section').style.display = 'none';
+    document.getElementById('fs-scale-file-info').style.display = 'none';
+    document.getElementById('fs-scale-preview').replaceChildren();
     try {
-        const data = await readUploadedFile(file);
+        const data = await readLatestUpload(document.getElementById('fs-scale-file-input'), file);
+        if (!data) return;
         if (data.length === 0) { alert('ファイルにデータが含まれていません。'); return; }
 
         // Validate required columns
@@ -485,8 +500,14 @@ async function handleScaleUpload(file) {
 }
 
 async function handleDataUpload(file) {
+    clearResult();
+    questionnaireData = null;
+    document.getElementById('fs-controls-section').style.display = 'none';
+    document.getElementById('fs-data-file-info').style.display = 'none';
+    document.getElementById('fs-data-preview').replaceChildren();
     try {
-        const data = await readUploadedFile(file);
+        const data = await readLatestUpload(document.getElementById('fs-data-file-input'), file);
+        if (!data) return;
         if (data.length === 0) { alert('ファイルにデータが含まれていません。'); return; }
 
         questionnaireData = data;
@@ -509,9 +530,12 @@ function updateControls() {
 }
 
 function executeCalculation() {
-    const nScale = parseInt(document.getElementById('fs-n-scale').value, 10);
-    if (isNaN(nScale) || nScale < 2) {
-        alert('有効な件法を入力してください（2以上の整数）');
+    clearResult();
+    const scale = document.getElementById('fs-n-scale');
+    const nScale = scale.valueAsNumber;
+    if (!Number.isSafeInteger(nScale) || !scale.validity.valid) {
+        alert(getLocale() === 'en' ? 'Enter a whole number from 2 to 10.' : '件法は2〜10の整数で入力してください。');
+        scale.focus();
         return;
     }
 
@@ -523,10 +547,6 @@ function executeCalculation() {
     const result = calculateFactorScores(scaleInfoData, questionnaireData, nScale);
 
     if (result.error) {
-        // 直前の条件で計算した得点を、今の設定の結果と取り違えないようにする。
-        factorResult = null;
-        document.getElementById('fs-result-section').style.display = 'none';
-        document.getElementById('fs-download-section').style.display = 'none';
         alert(result.error);
         return;
     }

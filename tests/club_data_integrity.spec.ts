@@ -282,3 +282,22 @@ test('散布図にも1001件目の外れ値を含める', async ({ page }) => {
     });
     expect(last).toEqual([10000,10000]);
 });
+
+test('ファイル形式が違うときは前の表を維持し、選び直すと警告を解除する', async ({page}) => {
+    await page.setViewportSize({ width: 360, height: 770 });
+    await upload(page, sample);
+    const input = page.locator('#main-data-file');
+    const warning = page.locator('#data-load-error');
+    const source = page.locator('#main-file-info dd').first();
+    await input.setInputFiles({ name: 'new.txt', mimeType: 'text/plain', buffer: Buffer.from('x,y\n8,2\n') });
+    await expect(warning).toContainText('CSV');
+    await expect(warning).toContainText('club.csv');
+    await expect(source).toHaveText('club.csv');
+    await input.setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.from('x,y\n') });
+    await expect(warning).toContainText('2行目');
+    await expect(source).toHaveText('club.csv');
+    await input.setInputFiles({ name: 'new.csv', mimeType: 'text/csv', buffer: Buffer.from('x,y\n8,2\n') });
+    await expect(source).toHaveText('new.csv');
+    await expect(warning).toBeHidden();
+    await expect(input).toHaveValue('');
+});

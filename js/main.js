@@ -3,12 +3,13 @@ import { symbol } from './method_diagrams.js';
 // ==========================================
 // Imports
 // ==========================================
+import { clearLoadError, reportLoadError } from './data_feedback.js';
 import { showError, escapeHtml, isMissingCell, toNumericCell, showLoadingMessage, hideLoadingMessage, configureCollapsibleHeader, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
 import { isIntegerCode, readFirstWorksheet, decodeCsv } from './utils/data_input.js';
 import { loadScriptOnce } from './resource_loader.js';
 import { copyTextToClipboard, openChatGPT } from './chatgpt_handoff.js';
 import { correlationMethodLabel, updateCorrelationCheck } from './ai_correlation_check.js';
-import { installLessonMode } from './lesson_mode.js?v=20261216-inquiry';
+import { installLessonMode } from './lesson_mode.js?v=20261227-data';
 import { initGuidedMode, refreshGuidedMode, applyGuidedAnalysis } from './guided/guided_mode.js';
 import { buildAnalysisRationale, getResearchPurpose, installResearchPurposeField } from './ai_research_context.js';
 import { addProtectedTerms, getLocale, initializeI18n, registerBilingualHtml, setProtectedTerms, translateText } from './i18n.js';
@@ -966,6 +967,12 @@ function registerAnalysisBilingualContent(container, analysisType) {
 // Initialization
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
+    // A failed CDN script still allows DOMContentLoaded to fire.
+    if (!globalThis.XLSX?.read || !globalThis.jStat?.mean) {
+        const library = !globalThis.XLSX?.read ? 'SheetJS' : 'jStat';
+        window.showStartupError(`${library} を読み込めませんでした。通信状態を確認し、再読み込みしてください。`);
+        return;
+    }
     registerHomeBilingualContent();
     initializeI18n(document);
     loadingScreen.style.display = 'none';
@@ -1042,6 +1049,8 @@ function setupEventListeners() {
     uploadBtn.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (event) => {
         const file = event.target.files[0];
+        // Let the browser fire change again after a failed import of the same file.
+        event.target.value = '';
         if (file) handleFile(file);
     });
     uploadArea.addEventListener('dragover', (event) => {
@@ -1827,6 +1836,13 @@ function loadPastedTable() {
 let dataRequest = 0;
 
 function handleFile(file) {
+    if (!/\.(?:csv|xlsx?)$/i.test(file.name)) {
+        ++dataRequest;
+        hideLoadingMessage();
+        reportLoadError('CSVまたはExcelファイル（.csv、.xlsx、.xls）を選んでください。',
+            'Choose a CSV or Excel file (.csv, .xlsx or .xls).');
+        return;
+    }
     return loadDataSource(file.name, () => file);
 }
 
@@ -1851,14 +1867,14 @@ async function loadDataSource(name, getSource) {
         return true;
     } catch (error) {
         if (request !== dataRequest) return;
-        console.error(error);
-        showError(getLocale() === 'en'
-            ? 'Cannot read the file. Check the headings and data in the first sheet.'
-            : 'ファイルを読み込めませんでした。先頭のシートに列名とデータがあるか確認してください。');
+        hideLoadingMessage();
+        reportLoadError('読み込めませんでした。最初のシートの1行目に列名、2行目以降にデータを入れてください。',
+            'Could not read this table. On the first sheet, put column names in row 1 and data in row 2 and below.');
     }
 }
 
 function processData(fileName, jsonData) {
+    clearLoadError();
     lesson?.reset();
     dataRequest++; // 表入力などが完了した後に、前の読み込み結果を反映しない。
     currentData = jsonData;
@@ -2060,6 +2076,8 @@ async function loadAnalysis(type) {
 
 async function showAnalysisView(analysisType, options = {}) {
     const version = ++viewVersion;
+    ++dataRequest;
+    hideLoadingMessage();
     if (!currentAnalysisType) {
         returnTarget = options.guided ? document.getElementById('guided-run-btn')
             : featureGrid.querySelector(`[data-analysis="${analysisType}"]`);

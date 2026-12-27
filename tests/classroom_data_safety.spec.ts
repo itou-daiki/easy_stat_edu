@@ -87,6 +87,26 @@ test.describe('因子得点の入力確認', () => {
         await page.locator('#fs-calculate-btn').click();
     }
 
+    test('件法を小数で指定したり回答を差し替えたりした場合は古い得点を保存できない', async ({ page }) => {
+        const messages = await openFactorScores(page);
+        await calculate(page, 'Q1,A,1\n', 'ID,Q1\na,2\n');
+        await expect(page.locator('#fs-download-btn')).toBeVisible();
+        const scale = page.locator('#fs-n-scale');
+        await scale.fill('5.5');
+        await page.locator('#fs-calculate-btn').click();
+        await expect.poll(() => messages[0]).toContain('整数');
+        await expect(page.locator('#fs-download-btn')).toBeHidden();
+        await scale.fill('7');
+        await page.locator('#fs-calculate-btn').click();
+        await expect(page.locator('#fs-result tbody td').last()).toHaveText('6');
+        await page.locator('#fs-data-file-input').setInputFiles(csv('other.csv', 'ID,Q1\nb,4\n'));
+        await expect(page.locator('#fs-data-file-name')).toContainText('other.csv');
+        await expect(page.locator('#fs-download-btn')).toBeHidden();
+        await expect(page.locator('#fs-result-section')).toBeHidden();
+        await page.locator('#fs-calculate-btn').click();
+        await expect(page.locator('#fs-result tbody td')).toHaveText(['b','4']);
+    });
+
     test('因子名にカンマがあっても結果を1列として保存する', async ({ page }) => {
         await openFactorScores(page);
         await calculate(page, 'Q1,"意欲,関心<A>",0\n', 'ID,Q1\nAA,5\n');
@@ -162,6 +182,24 @@ test.describe('データ結合で値と行を失わない', () => {
         await page.locator('#merge-key-column').selectOption('ID');
         return messages;
     }
+
+    test('結合元を選び直した時点で旧結果が消え、読込失敗時も前のファイルで結合しない', async ({ page }) => {
+        const messages = await openMerge(page, 'ID,x\nA,50\n', 'ID,y\nA,70\n');
+        await page.locator('#run-merge-btn').click();
+        await expect(page.locator('#merge-download-btn')).toBeVisible();
+        await page.locator('#merge-file2-input').setInputFiles(csv('new.csv', 'ID,y\nA,80\n'));
+        await expect(page.locator('#merge-file2-name')).toContainText('new.csv');
+        await expect(page.locator('#merge-download-btn')).toBeHidden();
+        await page.locator('#merge-key-column').selectOption('ID');
+        await page.locator('#run-merge-btn').click();
+        await expect(page.locator('#merge-result tbody td')).toHaveText(['A','50','80']);
+        await page.locator('#merge-file1-input').setInputFiles(csv('empty.csv','ID,x\n'));
+        await expect.poll(() => messages.length).toBe(1);
+        await expect(page.locator('#run-merge-btn')).toBeHidden();
+        await expect(page.locator('#merge-download-btn')).toBeHidden();
+        await expect(page.locator('#merge-file1-info')).toBeHidden();
+        await expect(page.locator('#merge-file2-info')).toBeVisible();
+    });
 
     test('結合結果は列名と値のカンマ・引用符を保つ', async ({ page }) => {
         await openMerge(page, 'ID,"点,前"\nA,50\n', 'ID,"評""価"\nA,"B,C<A>"\n');

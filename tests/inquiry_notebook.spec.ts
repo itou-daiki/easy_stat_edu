@@ -24,6 +24,7 @@ test('授業設定で表示を切り替え、配付リンクでは群を固定�
     await start(page);
     const settings = page.getByRole('button', { name: '授業設定' });
     const book = page.getByRole('button', { name: '探究ノート', exact: true });
+    await expect(settings).toContainText('教員用');
     await settings.click({ timeout: 3000 });
     await expect(page.getByRole('dialog', { name: '授業設定' })).toContainText('この端末での確認用');
     await expect(page.getByLabel('通常提示群', { exact: true })).toBeChecked();

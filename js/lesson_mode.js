@@ -43,7 +43,7 @@ export function installLessonMode(analysis) {
         const pinned = lesson === 'standard' || lesson === 'decision';
         const supported = (pinned ? lesson : preview) === 'decision';
         settings.hidden = pinned;
-        settings.innerHTML = `<i class="fas fa-sliders" aria-hidden="true"></i> ${t('授業設定', 'Lesson settings')}${supported ? t(' · 判断支援', ' · Decision support') : ''}`;
+        settings.innerHTML = `<i class="fas fa-sliders" aria-hidden="true"></i> ${t('授業設定', 'Lesson settings')} <small>${t('教員用', 'Teachers')}</small>${supported ? t(' · 判断支援', ' · Decision support') : ''}`;
         if (!supported) notebook.reset();
         book.hidden = !supported;
         setReady(ready);

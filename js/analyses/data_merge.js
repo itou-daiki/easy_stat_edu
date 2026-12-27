@@ -1,6 +1,6 @@
 import { escapeHtml, isMissingCell } from '../utils.js';
 import { getLocale, registerBilingualHtml } from '../i18n.js';
-import { readUploadedFile, resultsCsv } from '../utils/data_input.js';
+import { readLatestUpload, resultsCsv } from '../utils/data_input.js';
 // ==========================================
 // Data Merge Module
 // ==========================================
@@ -358,6 +358,7 @@ function describeKeyCheck(joinType, keyColumn, english) {
 }
 
 function executeMerge() {
+    clearResult();
     const keyColumn = document.getElementById('merge-key-column').value;
     const joinType = document.getElementById('merge-join-type').value;
     const suffix1Input = document.getElementById('merge-suffix1').value.trim();
@@ -372,9 +373,6 @@ function executeMerge() {
 
     const collisions = findColumnCollisions(mergeData1, mergeData2, keyColumn, suffix1, suffix2);
     if (collisions.length > 0) {
-        mergedResult = null;
-        document.getElementById('merge-result-section').style.display = 'none';
-        document.getElementById('merge-download-section').style.display = 'none';
         const names = collisions.join(', ');
         alert(getLocale() === 'en'
             ? `The merged file would have repeated column names: ${names}\nChange the suffix for file 1 or file 2, then merge again. The original data has not been changed.`
@@ -419,6 +417,14 @@ function executeMerge() {
 // ==========================================
 // Render (Module Entry Point)
 // ==========================================
+function clearResult() {
+    mergedResult = null;
+    document.getElementById('merge-result-section').style.display = 'none';
+    document.getElementById('merge-download-section').style.display = 'none';
+    document.getElementById('merge-summary').replaceChildren();
+    document.getElementById('merge-result').replaceChildren();
+}
+
 export function render(container, currentData, dataCharacteristics) {
     // Reset state
     mergeData1 = null;
@@ -583,6 +589,7 @@ export function render(container, currentData, dataCharacteristics) {
         if (file) handleFileUpload(file, 2);
     });
 
+    document.getElementById('merge-controls-section').addEventListener('input', clearResult);
     // Download button
     document.getElementById('merge-download-btn').addEventListener('click', () => {
         if (!mergedResult || mergedResult.length === 0) {
@@ -611,8 +618,16 @@ export function render(container, currentData, dataCharacteristics) {
 // File Upload Handler
 // ==========================================
 async function handleFileUpload(file, fileNumber) {
+    clearResult();
+    if (fileNumber === 1) mergeData1 = null;
+    else mergeData2 = null;
+    document.getElementById('merge-controls-section').style.display = 'none';
+    document.getElementById(`merge-file${fileNumber}-info`).style.display = 'none';
+    document.getElementById(`merge-preview${fileNumber}`).replaceChildren();
     try {
-        const data = await readUploadedFile(file);
+        const input = document.getElementById(`merge-file${fileNumber}-input`);
+        const data = await readLatestUpload(input, file);
+        if (!data) return;
 
         if (data.length === 0) {
             alert('ファイルにデータが含まれていません。');
