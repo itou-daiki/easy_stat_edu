@@ -851,17 +851,29 @@ let currentAnalysisTitle = '';
 let currentGuided = null;
 let resultExplanationObserver = null;
 let resultExplanationTimer = null;
-const migratedGeminiKey = localStorage.getItem(LEGACY_GEMINI_API_KEY_STORAGE) ||
-    sessionStorage.getItem(LEGACY_GEMINI_API_KEY_SESSION_STORAGE) || '';
-localStorage.removeItem(LEGACY_GEMINI_API_KEY_STORAGE);
-sessionStorage.removeItem(LEGACY_GEMINI_API_KEY_SESSION_STORAGE);
+// A school device may deny access even to the storage getter.
+function takeLegacyKey(area, key) {
+    try {
+        const storage = window[area];
+        const value = storage.getItem(key);
+        storage.removeItem(key);
+        return value;
+    } catch { return null; }
+}
+function readExplanationLevel() {
+    try { return localStorage.getItem(AI_EXPLANATION_LEVEL_STORAGE) || 'standard'; }
+    catch { return 'standard'; }
+}
+const priorKey = takeLegacyKey('localStorage', LEGACY_GEMINI_API_KEY_STORAGE);
+const tabKey = takeLegacyKey('sessionStorage', LEGACY_GEMINI_API_KEY_SESSION_STORAGE);
+const migratedGeminiKey = priorKey || tabKey || '';
 const localGeminiDirectUseAllowed = ['localhost', '127.0.0.1', '::1', ''].includes(location.hostname);
 let aiState = {
     apiKey: localGeminiDirectUseAllowed ? migratedGeminiKey : '',
     keyStorageMode: migratedGeminiKey && localGeminiDirectUseAllowed ? 'memory' : 'none',
     eligibilityConfirmed: false,
     includeRawPreview: false,
-    explanationLevel: localStorage.getItem(AI_EXPLANATION_LEVEL_STORAGE) || 'standard',
+    explanationLevel: readExplanationLevel(),
     lastOutput: '',
     isGenerating: false,
     chatHistory: [],
@@ -3217,8 +3229,8 @@ function setupAISupport() {
         aiState.keyStorageMode = 'none';
         aiState.lastOutput = '';
         aiState.chatHistory = [];
-        localStorage.removeItem(LEGACY_GEMINI_API_KEY_STORAGE);
-        sessionStorage.removeItem(LEGACY_GEMINI_API_KEY_SESSION_STORAGE);
+        takeLegacyKey('localStorage', LEGACY_GEMINI_API_KEY_STORAGE);
+        takeLegacyKey('sessionStorage', LEGACY_GEMINI_API_KEY_SESSION_STORAGE);
         if (geminiApiKeyInput) {
             geminiApiKeyInput.value = '';
             geminiApiKeyInput.placeholder = localizeAIText('Gemini APIキーを入力', 'Enter a Gemini API key');
@@ -3285,7 +3297,8 @@ function setupAISupport() {
     });
     aiExplanationLevelSelect?.addEventListener('change', () => {
         aiState.explanationLevel = aiExplanationLevelSelect.value;
-        localStorage.setItem(AI_EXPLANATION_LEVEL_STORAGE, aiState.explanationLevel);
+        try { localStorage.setItem(AI_EXPLANATION_LEVEL_STORAGE, aiState.explanationLevel); }
+        catch { /* Apply this setting for the current page only. */ }
         invalidateAIConversationForContextChange(localizeAIText(
             '説明レベルを変更したため、以前のAI回答を切り離しました。',
             'The explanation level changed, so the previous AI response was detached from the current result.'
