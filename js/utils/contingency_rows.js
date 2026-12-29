@@ -5,7 +5,11 @@ export function rememberSourceRow(record, number) {
     sourceNumbers.set(record, number);
 }
 
-function responseLabel(value) {
+export function sourceNumber(row, index) {
+    return sourceNumbers.get(row) ?? index + 2;
+}
+
+export function responseLabel(value) {
     if (typeof value !== 'string') return '';
     const label = value.trim();
     return label === '無回答' || label === '未回答' ? label : '';
@@ -28,7 +32,7 @@ export function selectCases(data, rowVar, colVar, includeNonresponse = false) {
             }
         }
         if (missing.length) {
-            excluded.push({ number: sourceNumbers.get(row) ?? index + 2, missing, row });
+            excluded.push({ number: sourceNumber(row, index), missing, row });
         } else {
             validRows.push(row);
         }

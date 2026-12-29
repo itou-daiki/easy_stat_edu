@@ -6,6 +6,8 @@
  */
 
 import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getAcademicLayout, academicColors, InterpretationHelper, generateAPATableHtml, addSignificanceBrackets } from '../utils.js';
+import { pairedRecords } from '../utils/survey_records.js';
+import { pairingError, renderPairEvidence } from './paired_evidence.js';
 import { exactRankP } from '../utils/rank_permutation.js';
 import { performHolmCorrection } from '../utils/stat_distributions.js';
 
@@ -215,6 +217,9 @@ function runWilcoxonTest(currentData) {
         return;
     }
 
+    const issue = pairingError(currentData);
+    if (issue) { alert(issue); return; }
+    document.getElementById('results-section').dataset.usedColumns = JSON.stringify(selectedVars);
     // 統合テーブルの実装に寄せるため、要約統計量の個別表示は削除
     // displaySummaryStatistics(selectedVars, currentData);
     document.getElementById('summary-stats-section').innerHTML = '';
@@ -239,12 +244,11 @@ function runTwoSampleTest(selectedVars, currentData, resultsContainer) {
     const var1 = selectedVars[0];
     const var2 = selectedVars[1];
 
-    const pairs = currentData
-        .map(row => ({ v1: toNumericCell(row[var1]), v2: toNumericCell(row[var2]) }))
-        .filter(p => !isNaN(p.v1) && !isNaN(p.v2));
-
-    const values1 = pairs.map(p => p.v1);
-    const values2 = pairs.map(p => p.v2);
+    const audit = pairedRecords(currentData, var1, var2);
+    renderPairEvidence(document.getElementById('summary-stats-section'), audit, true);
+    const pairs = audit.used;
+    const values1 = pairs.map(p => p.a);
+    const values2 = pairs.map(p => p.b);
     const result = wilcoxonSignedRankTest(values1, values2);
 
     if (result.error) {

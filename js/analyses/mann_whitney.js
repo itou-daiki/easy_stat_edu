@@ -22,6 +22,11 @@ function runMannWhitneyTest(currentData, ordinal) {
         return;
     }
 
+    if (selectedVars.includes(groupVar)) {
+        alert('グループと比べる値には別の列を選んでください。');
+        return;
+    }
+    document.getElementById('results-section').dataset.usedColumns = JSON.stringify([groupVar, ...selectedVars]);
     const groupOf = row => String(row[groupVar] ?? '').trim();
     const groups = [...new Set(currentData.map(groupOf).filter(Boolean))];
     if (groups.length !== 2) {

@@ -11,7 +11,7 @@ test.describe('Data Merge Feature', () => {
             await dialog.dismiss();
         });
 
-        await page.goto('http://127.0.0.1:8081/');
+        await page.goto('/');
         await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
     });
 

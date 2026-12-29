@@ -1,3 +1,4 @@
+import { responseLabel } from '../utils/contingency_rows.js';
 import {
     renderDataOverview,
     escapeHtml,
@@ -768,6 +769,10 @@ function activateTab(tabId, renderCategorySections) {
 }
 
 /** 今の入力（列または直接入力）から、分析する文書の配列を取り出す */
+function omitNonresponse() {
+    return !document.getElementById('tm-include-nonresponse')?.checked;
+}
+
 function collectInputTexts(currentData) {
     const inputMode = document.querySelector('[data-tm-input-mode].active')?.dataset.tmInputMode || 'column';
     if (inputMode === 'direct') {
@@ -778,7 +783,9 @@ function collectInputTexts(currentData) {
     }
     const textVar = document.getElementById('text-var')?.value;
     if (!textVar) return [];
+    const omit = omitNonresponse();
     return (currentData || [])
+        .filter(row => !omit || !responseLabel(row[textVar]))
         .map(row => (row[textVar] == null ? '' : String(row[textVar]).trim()))
         .filter(Boolean);
 }
@@ -921,6 +928,7 @@ async function runTextMining(currentData, review, reuse = false) {
     cancel.hidden = !useMeCab || reuse;
     const resultsArea = document.getElementById('analysis-results');
     resultsArea.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
+    resultsArea.dataset.usedColumns = JSON.stringify(useDirectInput ? [] : [textVar, categoryVar].filter(Boolean));
     resultsArea.style.display = 'block';
     resultsArea.innerHTML = `
         <div class="tab-container" role="tablist" aria-label="テキストマイニング結果">
@@ -963,6 +971,7 @@ async function runTextMining(currentData, review, reuse = false) {
             ? {label: 'MeCab / IPADIC', hasMorphology: true}
             : getTokenizerInfo();
 
+        const omit = !useDirectInput && omitNonresponse();
         if (!reuse) {
             const rawItems = useDirectInput
                 ? directDocuments.map((text, index) => ({
@@ -973,8 +982,8 @@ async function runTextMining(currentData, review, reuse = false) {
                 : (currentData || []).map((row, index) => ({
                     text: row[textVar] == null ? '' : String(row[textVar]).trim(),
                     id: index,
-                    category: categoryVar ? row[categoryVar] : null
-                })).filter(item => item.text.length > 0);
+                    category: categoryVar && !(omit && responseLabel(row[categoryVar])) ? row[categoryVar] : null
+                })).filter(item => item.text && !(omit && responseLabel(item.text)));
             if (rawItems.length === 0) throw new Error('有効なテキストデータがありません');
 
             updateStatus('テキストを解析中... 0%');
@@ -1001,11 +1010,12 @@ async function runTextMining(currentData, review, reuse = false) {
 
         updateStatus('全体分析を描画中...');
         const groupedCount = categoryVar ? items.filter(hasCategory).length : 0;
-        const emptyCount = useDirectInput ? 0 : currentData.length - items.length;
+        const skipped = omit ? currentData.filter(row => responseLabel(row[textVar])).length : 0;
+        const emptyCount = useDirectInput ? 0 : currentData.length - items.length - skipped;
         const counts = useDirectInput ? '' : bilingualHtml(
-            `全${currentData.length}行のうち、記述あり${items.length}件、空欄${emptyCount}件。` +
+            `全${currentData.length}行のうち、記述あり${items.length}件、空欄${emptyCount}件${skipped ? `、無回答・未回答${skipped}件` : ''}。` +
                 (categoryVar ? `群別集計は${groupedCount}件（群名なし${items.length - groupedCount}件を除外）。` : ''),
-            `${items.length} responses and ${emptyCount} blanks in ${currentData.length} rows. ` +
+            `${items.length} responses, ${emptyCount} blanks${skipped ? `, ${skipped} nonresponses` : ''} in ${currentData.length} rows. ` +
                 (categoryVar ? `Grouped analysis uses ${groupedCount} responses (${items.length - groupedCount} missing labels).` : '')
         );
         overallContainer.innerHTML = `
@@ -1202,6 +1212,10 @@ export function render(container, currentData, characteristics) {
                     <div class="grid-2-cols tm-variable-grid">
                         <div id="text-var-container"></div>
                         <div id="category-var-container"></div>
+                        <div id="tm-nonresponse" hidden>
+                            <label class="nonresponse-option"><input type="checkbox" id="tm-include-nonresponse">
+                            ${bilingualHtml('「無回答」「未回答」も記述・群名として含める', 'Include “無回答” and “未回答” as text or groups')}</label>
+                        </div>
                     </div>
                 </div>
 
@@ -1351,12 +1365,27 @@ export function render(container, currentData, characteristics) {
         review.reset();
         results.__stopMining?.();
         results.querySelectorAll('.tm-network-canvas').forEach(el => el.__destroyNetwork?.());
+        if (!results.childElementCount) return;
         results.replaceChildren();
+        delete results.dataset.usedColumns;
         results.style.display = 'none';
+        results.dispatchEvent(new CustomEvent('easystat:discard-result', { bubbles: true }));
     };
     document.getElementById('tm-cancel').onclick = resetMining;
-    document.getElementById('text-var')?.addEventListener('change', resetMining);
-    document.getElementById('category-var')?.addEventListener('change', resetMining);
+    const markerOption = document.getElementById('tm-include-nonresponse');
+    const selectors = [...container.querySelectorAll('#text-var,#category-var')];
+    const refreshMarkers = () => {
+        markerOption.checked = false;
+        const names = selectors.map(select => select.value).filter(Boolean);
+        document.getElementById('tm-nonresponse').hidden = !(currentData || []).some(row =>
+            names.some(name => responseLabel(row[name])));
+    };
+    refreshMarkers();
+    markerOption.addEventListener('change', resetMining);
+    selectors.forEach(select => select.addEventListener('change', () => {
+        resetMining();
+        refreshMarkers();
+    }));
     directInput.addEventListener('input', resetMining);
     container.querySelectorAll('#tm-stop-words, #tm-force-terms, #tm-pos-filter input, #tm-merge-compounds, #tm-auto-suggest')
         .forEach(control => control.addEventListener('input', resetMining));

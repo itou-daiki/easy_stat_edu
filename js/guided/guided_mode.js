@@ -1,3 +1,4 @@
+import { pairingError } from '../analyses/paired_evidence.js';
 import { selectCases } from '../utils/contingency_rows.js';
 import { excludedRowsHtml, nonresponseOption } from '../analyses/contingency_view.js';
 import { symbol } from '../method_diagrams.js';
@@ -318,6 +319,8 @@ function pendingStep() {
             if (state.pairedVars.length < 2) {
                 return pick(`比べたい列をあと${2 - state.pairedVars.length}つ選んでください。`, `Choose ${2 - state.pairedVars.length} more column(s).`);
             }
+            const issue = pairingError(deps.getData());
+            if (issue) return issue;
             const pairs = completeRows(state.pairedVars);
             if (pairs.length < (isDirectional() ? 1 : 2)) {
                 return pick('値のそろう行が足りません。選んだ列と空欄を確認してください。', 'Too few complete rows. Check the columns and missing cells.');

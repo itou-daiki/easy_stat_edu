@@ -267,9 +267,14 @@ test.describe('データ結合で値と行を失わない', () => {
     test('空白を除いて同じになったIDの重複を知らせる', async ({ page }) => {
         await openMerge(page, 'ID,x\nA01,5\nA01 ,6\n', 'ID,y\nA01,9\n');
         await page.locator('#run-merge-btn').click();
-        await expect(page.locator('#merge-result tbody tr')).toHaveCount(2);
+        await expect(page.locator('#merge-result tbody tr')).toHaveCount(0);
         await expect(page.locator('#merge-check')).toContainText('ファイル1で同じキーが複数の行にあります: A01');
         await expect(page.locator('#merge-check')).not.toContainText('ファイル2で同じキー');
+        await page.click('#merge-check summary');
+        await page.click('#merge-repeat');
+        await expect(page.locator('#merge-result tbody tr')).toHaveCount(2);
+        await expect(page.locator('#merge-use')).toBeHidden();
+        await expect(page.locator('#merge-download-btn')).toBeVisible();
     });
 });
 

@@ -184,6 +184,7 @@ function renderCorrelationByMethod(selectedVars, currentData, matrixData) {
     const nValues = matrixData.nValues;
     const methodLabel = currentCorrelationMethod === 'spearman' ? 'スピアマン' : 'ピアソン';
 
+    document.getElementById('analysis-results').dataset.usedColumns = JSON.stringify(selectedVars);
     const corrTableHtml = createCorrelationTable(selectedVars, matrix, pValues, nValues, ciLower, ciUpper, methodLabel);
     document.getElementById('correlation-table').innerHTML = corrTableHtml;
     renderCorrelationInterpretation(selectedVars, matrix, pValues, nValues);
@@ -577,9 +578,19 @@ function plotScatterMatrix(variables, currentData, matrixData) {
 
             // トレース追加
             if (i === j) {
-                // 対角線：ヒストグラム
+                // Histograms describe individual columns, even when fewer
+                // rows contribute to a scatterplot. Keep that distinction on export.
+                const values = columns.get(varRow).filter(Number.isFinite);
+                if (matrixData.nValues[i].some((count, k) => k !== i && count !== values.length)) {
+                    layout.annotations.push({
+                        text: `n = ${values.length}`, xref: 'paper', yref: 'paper',
+                        x: (xDomainStart + xDomainEnd) / 2, y: yDomainEnd,
+                        xanchor: 'center', yanchor: 'bottom', showarrow: false,
+                        font: { size: 11, color: '#374151' }
+                    });
+                }
                 traces.push({
-                    x: columns.get(varRow).filter(Number.isFinite),
+                    x: values,
                     type: 'histogram',
                     xaxis: xaxis,
                     yaxis: yaxis,
@@ -604,7 +615,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                 traces.push({
                     x: [0.5],
                     y: [0.5],
-                    text: [Number.isFinite(r) ? `${r.toFixed(3)}${sig}` : '-'],
+                    text: [Number.isFinite(r) ? `${r.toFixed(3)}${sig}<br>n = ${matrixData.nValues[i][j]}` : '-'],
                     mode: 'text',
                     xaxis: xaxis,
                     yaxis: yaxis,
@@ -640,7 +651,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                     xaxis: xaxis,
                     yaxis: yaxis,
                     marker: {
-                        size: 4,
+                        size: matrixData.nValues[i][j] <= 60 ? 7 : 4,
                         color: academicColors.primary,
                         opacity: 0.6
                     },
@@ -810,5 +821,20 @@ export function render(container, currentData, characteristics) {
         placeholder: '変数を選択...'
     });
 
+    const results = container.querySelector('#analysis-results');
+    container.querySelector('#correlation-vars').addEventListener('change', () => {
+        if (!lastCorrelationState && !results.dataset.usedColumns) return;
+        lastCorrelationState = null;
+        results.style.display = 'none';
+        delete results.dataset.usedColumns;
+        results.querySelectorAll('#correlation-table, #reporting-table-container-corr, #interpretation-content, #visualization-controls-container')
+            .forEach(el => el.replaceChildren());
+        results.querySelectorAll('#correlation-heatmap, #scatter-matrix').forEach(el => {
+            Plotly.purge(el);
+            el.replaceChildren();
+        });
+        results.querySelector('.result-beginner-explanation')?.remove();
+        results.dispatchEvent(new CustomEvent('easystat:discard-result', { bubbles: true }));
+    });
     createAnalysisButton('run-correlation-btn-container', '相関分析を実行', () => runCorrelationAnalysis(currentData), { id: 'run-correlation-btn' });
 }

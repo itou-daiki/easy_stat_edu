@@ -5,7 +5,8 @@ import { symbol } from './method_diagrams.js';
 // ==========================================
 import { clearLoadError, reportLoadError } from './data_feedback.js';
 import { showError, escapeHtml, isMissingCell, toNumericCell, showLoadingMessage, hideLoadingMessage, configureCollapsibleHeader, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
-import { rememberSourceRow } from './utils/contingency_rows.js';
+import { responseColumns, setResponsePolicy } from './utils/survey_records.js';
+import { rememberSourceRow, responseLabel } from './utils/contingency_rows.js';
 import { isIntegerCode, readFirstWorksheet, decodeCsv } from './utils/data_input.js';
 import { loadScriptOnce } from './resource_loader.js';
 import { copyTextToClipboard, openChatGPT } from './chatgpt_handoff.js';
@@ -1884,7 +1885,7 @@ async function loadDataSource(name, getSource) {
     }
 }
 
-function processData(fileName, jsonData) {
+function processData(fileName, jsonData, choices = responseColumns(jsonData), treatAsMissing = false) {
     clearLoadError();
     lesson?.reset();
     dataRequest++; // 表入力などが完了した後に、前の読み込み結果を反映しない。
@@ -1903,6 +1904,24 @@ function processData(fileName, jsonData) {
     dataCharacteristics = characteristics;
 
     updateFileInfo(fileName, jsonData);
+    if (choices.size) {
+        const label = document.createElement('label');
+        label.className = 'nonresponse-option';
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.id = 'numeric-nonresponse';
+        toggle.checked = treatAsMissing;
+        const names = [...choices.keys()].join('、');
+        label.append(toggle, getLocale() === 'en'
+            ? `Use ${names} as numeric, treating “無回答” and “未回答” as missing`
+            : `「${names}」の「無回答」「未回答」を空欄として数値で使う`);
+        fileInfo.append(label);
+        toggle.onchange = () => {
+            setResponsePolicy(choices, toggle.checked);
+            processData(fileName, jsonData, choices, toggle.checked);
+            document.getElementById('numeric-nonresponse').focus({ preventScroll: true });
+        };
+    }
 
     // 共通関数を使用してデータプレビューと要約統計量を表示
     renderDataPreview('dataframe-container', currentData, 'データプレビュー');
@@ -2057,6 +2076,24 @@ let viewVersion = 0;
 let editors = null;
 let returnTarget = null;
 
+// Changing a pending pair selector does not edit the analysis list.
+// Invalidate on an actual list change, including keyboard removal.
+function watchComparisonInputs(container) {
+    const results = container.querySelector('#results-section');
+    const clear = () => {
+        if (!results.dataset.usedColumns && !results.querySelector('table')) return;
+        results.style.display = 'none';
+        delete results.dataset.usedColumns;
+        results.querySelector('.result-beginner-explanation')?.remove();
+        results.querySelectorAll('#summary-stats-section,#test-results-section,#interpretation-section,#visualization-section')
+            .forEach(section => section.replaceChildren());
+        results.dispatchEvent(new CustomEvent('easystat:discard-result', { bubbles: true }));
+    };
+    container.querySelectorAll('#group-var, #dep-var-multiselect-hidden, #selected-pairs-list, #one-sample-var, input[name="test-type"]')
+        .forEach(control => control.addEventListener('change', clear));
+    container.querySelector('#one-sample-mu')?.addEventListener('input', clear);
+}
+
 function clearAnalysis(inquiryPlan) {
     lesson?.setPlan(inquiryPlan);
     disconnectResultExplanationObserver();
@@ -2124,7 +2161,24 @@ async function showAnalysisView(analysisType, options = {}) {
         const analysisModule = await loadAnalysis(analysisType);
         if (version !== viewVersion) return;
         editors = installVisualizationEditors(analysisContent);
-        analysisModule.render(analysisContent, currentData, dataCharacteristics, options.guided?.context);
+        const settings = analysisType === 'data_merge' ? rows => {
+            if (version !== viewVersion) return;
+            window.backToHome();
+            // Match the normal upload path, including whitespace-only cells.
+            for (const row of rows) {
+                for (const name of Object.keys(row)) {
+                    if (isMissingCell(row[name])) row[name] = null;
+                }
+            }
+            processData(getLocale() === 'en' ? 'Merged table' : '結合した表', rows);
+            fileInfo.tabIndex = -1;
+            fileInfo.focus();
+            fileInfo.scrollIntoView({ block: 'center' });
+        } : options.guided?.context;
+        analysisModule.render(analysisContent, currentData, dataCharacteristics, settings);
+        if (['ttest', 'wilcoxon_signed_rank', 'mann_whitney'].includes(analysisType)) {
+            watchComparisonInputs(analysisContent);
+        }
         registerAnalysisBilingualContent(analysisContent, analysisType);
         void typesetMathIn(analysisContent);
         injectAnalysisVisualIfMissing(analysisContent, analysisType);
@@ -2554,6 +2608,7 @@ function getResultSourceText(root) {
         '[data-visualization-controls]',
         '#kwic-panel',
         '#kwic-content',
+        '[data-local-only]',
         '.excluded-source-rows',
         '.kwic-overlay'
     ].join(',')).forEach(element => element.remove());
@@ -3350,8 +3405,19 @@ function setupAISupport() {
             }, 120);
         });
         observer.observe(analysisContent, { childList: true, subtree: true, characterData: true });
+        analysisContent.addEventListener('easystat:discard-result', () => {
+            const decision = analysisContent.querySelector('.guided-decision');
+            // The correlation listener rebuilds checks on the next valid run.
+            if (decision && currentAnalysisType !== 'correlation') currentGuided = null;
+            decision?.remove();
+            aiState.pendingAnalysisRun = false;
+            aiState.resultFingerprint = '';
+            aiState.resultsStale = false;
+            resetAIConversation();
+            updateAIAssistStatus();
+        });
         analysisContent.addEventListener('change', event => {
-            if (event.target.closest?.('.visualization-item-editor, #tm-review')) return;
+            if (event.target.closest?.('.visualization-item-editor, #tm-review, #paired-var-pre, #paired-var-post')) return;
             // The correlation module refreshes its rationale on each run. Other
             // modules cannot reuse the beginner-mode checks for a new selection.
             if (currentGuided && currentAnalysisType !== 'correlation'
@@ -3366,7 +3432,7 @@ function setupAISupport() {
             markAIResultsStale();
         });
         analysisContent.addEventListener('input', event => {
-            if (event.target.closest?.('.visualization-item-editor, #tm-review')) return;
+            if (event.target.closest?.('.visualization-item-editor, #tm-review, #paired-var-pre, #paired-var-post')) return;
             markAIResultsStale();
         });
         analysisContent.addEventListener('click', event => {
@@ -3599,6 +3665,11 @@ function getAIContextWaitingMessage() {
 function hasAnalysisResults() {
     const content = document.getElementById('analysis-content');
     if (!content) return false;
+    if (currentAnalysisType === 'data_merge' && !content.querySelector('#merge-result tbody tr')) return false;
+    if (currentAnalysisType === 'ttest' && !content.querySelector('#test-results-section table tbody tr')) {
+        // A row audit can be useful even when there was no valid test.
+        return false;
+    }
     const resultSelectors = [
         '#recommendation-area',
         '#processing-summary',
@@ -3757,6 +3828,7 @@ function toggleAIContextPreview() {
 }
 
 function hideAIContextPreview() {
+    if (aiContextPreviewJson) aiContextPreviewJson.textContent = '';
     if (aiContextPreview) aiContextPreview.hidden = true;
     aiPreviewContextBtn?.setAttribute('aria-expanded', 'false');
     if (aiPreviewContextBtn) {
@@ -4449,6 +4521,34 @@ function appendAIResponseMeta(model, usage = {}, transport = 'interactions') {
     aiAssistOutput.scrollTop = aiAssistOutput.scrollHeight;
 }
 
+// Keep the all-column overview separate from the sample a result describes.
+// Multiple comparisons may have different bases, so defer to the n in each row.
+function resultSummary(data, columns, options) {
+    const summarize = rows => createAISummaryStatistics(rows, dataCharacteristics, columns, options);
+    if (currentAnalysisType === 'text_mining') {
+        const [text, group] = columns;
+        if (!text) return { note: localizeAIText('直接入力の記述を集計', 'Direct text input') };
+        const include = document.getElementById('tm-include-nonresponse')?.checked;
+        const responses = data.filter(row => !isMissingCell(row[text]) && (include || !responseLabel(row[text])));
+        return summarize(!include && group ? responses.map(row =>
+            responseLabel(row[group]) ? { ...row, [group]: null } : row) : responses);
+    }
+    if (['ttest', 'correlation', 'mann_whitney', 'wilcoxon_signed_rank'].includes(currentAnalysisType)) {
+        if (columns.length === 2) {
+            const rows = data.filter(row => columns.every(name => !isMissingCell(row[name])));
+            return {
+                ...summarize(rows),
+                note: localizeAIText(`両列の値がある${rows.length}行の要約`, `Summary of ${rows.length} complete rows`)
+            };
+        }
+        if (columns.length > 2) return {
+            note: localizeAIText('組み合わせごとに対象が異なるため、各結果表の有効数を使う。',
+                'Use each result’s sample size. Samples can differ across comparisons.')
+        };
+    }
+    return summarize(data);
+}
+
 function buildAIInterpretationContext(options = {}) {
     const data = currentData || [];
     const allColumns = Object.keys(data[0] || {});
@@ -4566,7 +4666,7 @@ function buildAIInterpretationContext(options = {}) {
                 sensitiveValues: datasetSensitiveValues
             })
         },
-        summaryStatistics: createAISummaryStatistics(data, dataCharacteristics, selectedVariables, {
+        summaryStatistics: resultSummary(data, selectedVariables, {
             includeTextSamples: includeRawPreview,
             sensitiveColumns,
             sensitiveValues
@@ -4844,6 +4944,11 @@ function getAIRelevantColumns(allColumns) {
     const columnSet = new Set(allColumns || []);
     const selected = new Set();
     const content = document.getElementById('analysis-content');
+
+    // An unadded pair, hidden test tab or incidental word like 組 in a
+    // sentence must not declare a variable for the current calculation.
+    const used = content?.querySelector('[data-used-columns]')?.dataset.usedColumns;
+    if (used) return JSON.parse(used).filter(name => columnSet.has(name)).slice(0, 30);
 
     content?.querySelectorAll('select').forEach(select => {
         if (select.closest('#tm-review')) return;
@@ -5319,6 +5424,7 @@ function extractAnalysisResultText() {
         '#tm-review',
         '#kwic-panel',
         '#kwic-content',
+        '[data-local-only]',
         '.excluded-source-rows',
         '.kwic-overlay',
         '[id*="data_overview"]',
@@ -5379,6 +5485,7 @@ function extractAnalysisResultTables() {
 
 function isExcludedAIResultTable(table) {
     const excludedAncestor = table.closest([
+        '[data-local-only]',
         '#kwic-panel',
         '#kwic-content',
         '[id*="dataframe"]',

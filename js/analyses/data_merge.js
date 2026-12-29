@@ -1,4 +1,5 @@
-import { escapeHtml, isMissingCell } from '../utils.js';
+import { identityColumn, rememberJoin } from '../utils/survey_records.js';
+import { bilingualHtml, escapeHtml, isMissingCell } from '../utils.js';
 import { getLocale, registerBilingualHtml } from '../i18n.js';
 import { readLatestUpload, resultsCsv } from '../utils/data_input.js';
 // ==========================================
@@ -139,6 +140,13 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
     const data1Keys = new Set(data1.map(keyOf).filter(key => key !== null));
 
     const result = [];
+    const origins = [];
+    const omitted = [];
+    // SheetJS keeps the zero-based source row non-enumerably, including gaps.
+    const source = row => row ? row.__rowNum__ + 1 : null;
+    const unmatched = (row, side) => ({
+        [side]: source(row), reason: keyOf(row) === null ? 'blank' : side
+    });
 
     // Process all rows from data1
     data1.forEach(row1 => {
@@ -156,6 +164,7 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
                     delete merged[c]; // Remove original overlap column
                 });
                 result.push(merged);
+                origins.push({ left: source(row1), right: source(row2) });
             });
         } else if (joinType === 'outer' || joinType === 'left') {
             // Key only in data1
@@ -167,8 +176,10 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
                 delete merged[c];
             });
             result.push(merged);
+            origins.push(unmatched(row1, 'left'));
+        } else {
+            omitted.push(unmatched(row1, 'left'));
         }
-        // inner: skip rows without match
     });
 
     // For outer join: add rows from data2 that have no match in data1
@@ -188,10 +199,16 @@ function mergeDatasets(data1, data2, keyColumn, joinType, suffix1 = '_1', suffix
                 });
                 uniqueCols2.forEach(c => { merged[c] = row2[c]; });
                 result.push(merged);
+                origins.push(unmatched(row2, 'right'));
             }
         });
+    } else {
+        for (const row of data2) {
+            if (!data1Keys.has(keyOf(row))) omitted.push(unmatched(row, 'right'));
+        }
     }
 
+    rememberJoin(result, keyColumn, origins, omitted);
     return result;
 }
 
@@ -250,6 +267,8 @@ function updateMergeControls() {
         return;
     }
 
+    const ids = commonColumns.filter(identityColumn);
+    const defaultKey = ids.length === 1 ? ids[0] : commonColumns.length === 1 ? commonColumns[0] : '';
     controlsSection.style.display = 'block';
     controlsSection.innerHTML = `
         <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
@@ -259,17 +278,18 @@ function updateMergeControls() {
             <div class="merge-controls-grid">
                 <div class="merge-control-field">
                     <label style="font-weight: 600; display: block; margin-bottom: 0.5rem;">
-                        <i class="fas fa-key"></i> キーカラム（結合に使用する列）
+                        <i class="fas fa-key"></i> 同じ人を照合する列（キー）
                     </label>
-                    <select id="merge-key-column" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem;">
-                        ${commonColumns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+                    <select aria-label="照合する列" id="merge-key-column" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem;">
+                        ${defaultKey ? '' : '<option value="">共通のID列を選択</option>'}
+                        ${commonColumns.map(c => `<option ${c === defaultKey ? 'selected' : ''} value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
                     </select>
                 </div>
                 <div class="merge-control-field">
                     <label style="font-weight: 600; display: block; margin-bottom: 0.5rem;">
                         <i class="fas fa-code-branch"></i> 結合の種類
                     </label>
-                    <select id="merge-join-type" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem;">
+                    <select aria-label="結合の種類" id="merge-join-type" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem;">
                         <option value="inner">内部結合（inner）: 両方に共通するデータのみ</option>
                         <option value="left">左結合（left）: 1つ目のファイルを基準</option>
                         <option value="outer">外部結合（outer）: 全データを保持</option>
@@ -302,14 +322,14 @@ function updateMergeControls() {
                     <i class="fas fa-info-circle" style="color: #1e90ff;"></i>
                     <strong>内部結合</strong>: 両ファイルにキーが存在する行のみ結果に含まれます。
                     <strong>左結合</strong>: 1つ目のファイルの全行を保持します。
-                    <strong>外部結合</strong>: 両ファイルの全行を保持し、欠損はnullになります。
+                    <strong>外部結合</strong>: 両ファイルの全行を保持し、相手のない欄は空欄になります。
                 </p>
             </div>
         </div>
     `;
 
     // Add merge button event listener
-    document.getElementById('run-merge-btn').addEventListener('click', executeMerge);
+    document.getElementById('run-merge-btn').addEventListener('click', () => executeMerge());
 }
 
 function listKeys(keys, english) {
@@ -338,7 +358,7 @@ function describeKeyCheck(joinType, keyColumn, english) {
             : t(`ファイル${index + 1}: ${unmatchedRows}行（${detail}）は結果に含まれません。`,
                 `File ${index + 1}: ${unmatchedRows} rows (${detail}) are not in the result.`));
     });
-    const matched = lines.length === 0;
+    const matched = lines.length === 0 && !files.some(file => file.duplicates.length);
     if (matched) lines.push(t('すべての行を対応付けました。', 'Every row was matched.'));
     files.forEach(({ duplicates }, index) => {
         if (!duplicates.length) return;
@@ -357,7 +377,44 @@ function describeKeyCheck(joinType, keyColumn, english) {
     </div>`;
 }
 
-function executeMerge() {
+function blockRepeatedKeys(key) {
+    const issues = [];
+    for (const [index, rows] of [mergeData1, mergeData2].entries()) {
+        const byKey = new Map();
+        for (const row of rows) {
+            const value = readKey(row, key);
+            if (value === null) continue;
+            if (!byKey.has(value)) byKey.set(value, []);
+            byKey.get(value).push(row.__rowNum__ + 1);
+        }
+        for (const [value, lines] of byKey) {
+            if (lines.length < 2) continue;
+            const label = escapeHtml(value);
+            issues.push(bilingualHtml(
+                `ファイル${index + 1}で同じキーが複数の行にあります: ${label}（${lines.join('・')}行目）`,
+                `File ${index + 1}: repeated key ${label} (rows ${lines.join(', ')})`));
+        }
+    }
+    if (!issues.length) return false;
+    document.getElementById('merge-result-section').style.display = 'block';
+    const summary = document.getElementById('merge-summary');
+    summary.innerHTML = `<div id="merge-check" class="merge-stop" data-local-only tabindex="-1" role="alert">
+        <strong>${bilingualHtml('1対1で照合できません', 'Cannot match one to one')}</strong>
+        <ul>${issues.map(line => `<li>${line}</li>`).join('')}</ul>
+        ${bilingualHtml('前後を比べるときは、1人1行のID列を選ぶか、重複を直した表を読み直してください。',
+            'For paired data, use a unique ID or correct the duplicates and reload.')}
+        <details><summary>${bilingualHtml('同じキーの全組み合わせが必要な場合', 'If you need all matching combinations')}</summary>
+            <button id="merge-repeat" type="button" class="btn btn-outline-secondary">
+                ${bilingualHtml('重複を残して結合する（前後比較には使えません）', 'Join all matches (not for paired comparisons)')}
+            </button>
+        </details>
+    </div>`;
+    summary.querySelector('#merge-repeat').onclick = () => executeMerge(true);
+    summary.querySelector('#merge-check').focus();
+    return true;
+}
+
+function executeMerge(allowRepeated = false) {
     clearResult();
     const keyColumn = document.getElementById('merge-key-column').value;
     const joinType = document.getElementById('merge-join-type').value;
@@ -370,6 +427,8 @@ function executeMerge() {
         alert('キーカラムを選択してください');
         return;
     }
+
+    if (!allowRepeated && blockRepeatedKeys(keyColumn)) return;
 
     const collisions = findColumnCollisions(mergeData1, mergeData2, keyColumn, suffix1, suffix2);
     if (collisions.length > 0) {
@@ -389,9 +448,9 @@ function executeMerge() {
 
     // Summary
     const summaryHtml = `
-        <div style="margin-bottom: 1rem; padding: 1rem; background: #f0fdf4; border-left: 4px solid #22c55e; border-radius: 4px;">
-            <p style="margin: 0; font-weight: bold; color: #16a34a;">
-                <i class="fas fa-check-circle"></i> 結合完了
+        <div class="${allowRepeated || !mergedResult.length ? 'merge-stop' : 'denominator-info'}">
+            <p style="margin: 0; font-weight: bold;">
+                ${allowRepeated ? bilingualHtml('重複を含む結合（保存のみ）', 'Joined all matches (export only)') : '結合完了'}
             </p>
             <p style="margin: 0.5rem 0 0 0; color: #2d3748;">
                 ファイル1: ${mergeData1.length}行 × ファイル2: ${mergeData2.length}行 → 結合結果: ${mergedResult.length}行
@@ -410,6 +469,11 @@ function executeMerge() {
     // Render result table
     renderPreviewTable('merge-result', mergedResult, 50);
 
+    if (!mergedResult.length) {
+        summary.querySelector('p').textContent = getLocale() === 'en' ? 'No matches. Check the key or choose an outer join.' : '一致する行がありません。照合する列か結合の種類を見直してください。';
+        return;
+    }
+    document.getElementById('merge-use').hidden = allowRepeated;
     // Show download section
     document.getElementById('merge-download-section').style.display = 'block';
 }
@@ -419,13 +483,15 @@ function executeMerge() {
 // ==========================================
 function clearResult() {
     mergedResult = null;
-    document.getElementById('merge-result-section').style.display = 'none';
+    const result = document.getElementById('merge-result-section');
+    result.style.display = 'none';
+    result.querySelector('.result-beginner-explanation')?.remove();
     document.getElementById('merge-download-section').style.display = 'none';
     document.getElementById('merge-summary').replaceChildren();
     document.getElementById('merge-result').replaceChildren();
 }
 
-export function render(container, currentData, dataCharacteristics) {
+export function render(container, currentData, dataCharacteristics, useMerged) {
     // Reset state
     mergeData1 = null;
     mergeData2 = null;
@@ -514,8 +580,13 @@ export function render(container, currentData, dataCharacteristics) {
             <!-- ダウンロード -->
             <div id="merge-download-section" style="display: none; background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
                 <h4 style="color: #1e90ff; margin-bottom: 1rem; font-size: 1.2rem; font-weight: bold;">
-                    <i class="fas fa-download"></i> ダウンロード
+                    <i class="fas fa-download"></i> 結合した表を使う
                 </h4>
+                <button id="merge-use" type="button" class="btn-analysis">
+                    ${currentData?.length
+                        ? bilingualHtml('読み込み中の表と入れ替えて分析する', 'Replace the current table and analyze')
+                        : bilingualHtml('この表で分析する（元の行番号を引き継ぐ）', 'Analyze this table with original row references')}
+                </button>
                 <div class="merge-download-controls">
                     <label for="merge-format-select" style="font-weight: 500;">ファイル形式:</label>
                     <select id="merge-format-select" style="padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 1rem;">
@@ -540,6 +611,17 @@ export function render(container, currentData, dataCharacteristics) {
     const fileInput1 = document.getElementById('merge-file1-input');
     const fileInput2 = document.getElementById('merge-file2-input');
 
+    [upload1, upload2].forEach((area, i) => {
+        area.tabIndex = 0;
+        area.setAttribute('role', 'button');
+        area.setAttribute('aria-label', getLocale() === 'en' ? `Select file ${i+1}` : `${i+1}つ目のファイルを選択`);
+        area.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                area.click();
+            }
+        });
+    });
     upload1.addEventListener('click', () => fileInput1.click());
     upload2.addEventListener('click', () => fileInput2.click());
 
@@ -590,6 +672,9 @@ export function render(container, currentData, dataCharacteristics) {
     });
 
     document.getElementById('merge-controls-section').addEventListener('input', clearResult);
+    document.getElementById('merge-use').addEventListener('click', () => {
+        if (mergedResult?.length) useMerged(mergedResult);
+    });
     // Download button
     document.getElementById('merge-download-btn').addEventListener('click', () => {
         if (!mergedResult || mergedResult.length === 0) {

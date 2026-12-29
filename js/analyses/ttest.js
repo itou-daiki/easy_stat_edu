@@ -3,7 +3,9 @@
  * 対応なしt検定、対応ありt検定、1サンプルt検定を実行
  * @module analyses/ttest
  */
-import { bilingualHtml, renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, calculateLeveneTest, addSignificanceBrackets } from '../utils.js';
+import { pairedRecords } from '../utils/survey_records.js';
+import { pairingError, renderPairEvidence, signed } from './paired_evidence.js';
+import { bilingualHtml, escapeHtml, renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, calculateLeveneTest, addSignificanceBrackets } from '../utils.js';
 import { performHolmCorrection } from '../utils/stat_distributions.js';
 import { displayVisualization } from './ttest/visualization.js';
 
@@ -109,6 +111,26 @@ function displaySummaryStatistics(variables, currentData) {
 }
 
 
+// Mirror both header levels on narrow screens without altering copied cells.
+function renderComparisonTable(html, results, paired = false) {
+    const target = document.getElementById('test-results-table');
+    target.innerHTML = html;
+    if (!results.length) {
+        target.querySelector('.table-container')?.remove();
+        target.querySelector('p')?.remove();
+        target.closest('#test-results-section').querySelector('h5')?.remove();
+        return;
+    }
+    target.querySelector('.table-container').classList.add('t-results');
+    target.querySelectorAll('tbody tr').forEach((row, i) => {
+        const [a, b] = results[i].groups;
+        const headings = ['', `${a} 平均`, `${a} SD`, `${b} 平均`, `${b} SD`,
+            '|t|', 'df', 'p', paired ? '|dz|' : '|d|', `95% CI（${a} − ${b}）`,
+            paired ? '有効ペア数' : `有効数（${a} / ${b}）`];
+        [...row.cells].forEach((cell, j) => { cell.dataset.heading = headings[j]; });
+    });
+}
+
 /**
  * 対応なしt検定（独立サンプルt検定）を実行
  * グループ変数で分けた2群間の平均値の差を検定
@@ -135,7 +157,12 @@ function runIndependentTTest(currentData) {
         return;
     }
 
-    displaySummaryStatistics(selectedVars, currentData);
+    if (selectedVars.includes(groupVar)) {
+        alert('グループと比べる値には別の列を選んでください。');
+        return;
+    }
+    document.getElementById('results-section').dataset.usedColumns = JSON.stringify([groupVar, ...selectedVars]);
+    displaySummaryStatistics(selectedVars, currentData.filter(row => row[groupVar] != null));
 
     const resultsContainer = document.getElementById('test-results-section');
     resultsContainer.innerHTML = `
@@ -160,10 +187,10 @@ function runIndependentTTest(currentData) {
                 <thead style="background: #f8f9fa;">
                     <tr>
                         <th rowspan="2" style="font-weight: bold; color: #495057; vertical-align: middle;">変数</th>
-                        <th colspan="2">${groups[0]}</th>
-                        <th colspan="2">${groups[1]}</th>
+                        <th colspan="2">${escapeHtml(groups[0])}</th>
+                        <th colspan="2">${escapeHtml(groups[1])}</th>
                         <th colspan="5">差の検定（左群 − 右群）</th>
-                        <th rowspan="2">有効数<br>（${groups[0]} / ${groups[1]}）</th>
+                        <th rowspan="2">有効数<br>（${escapeHtml(groups[0])} / ${escapeHtml(groups[1])}）</th>
                     </tr>
                     <tr>
                         <th>平均</th>
@@ -241,7 +268,7 @@ function runIndependentTTest(currentData) {
             : `${formatTablePValue(result.p_value)} <strong>${result.significance}</strong>`;
         resultsTableHtml += `
             <tr>
-                <td style="font-weight: bold; color: #1e90ff;">${result.varName}</td>
+                <td style="font-weight: bold; color: #1e90ff;">${escapeHtml(result.varName)}</td>
                 <td>${result.mean1.toFixed(2)}</td>
                 <td>${result.std1.toFixed(2)}</td>
                 <td>${result.mean2.toFixed(2)}</td>
@@ -268,7 +295,7 @@ function runIndependentTTest(currentData) {
 
     if (skippedVars.length > 0) {
         resultsTableHtml += `<div class="warning-message" style="margin-top: 1rem; padding: 1rem; background-color: #fffbe6; border: 1px solid #fde68a; border-radius: 4px; color: #92400e;">
-            <strong>注意:</strong> 次の変数は、t検定の計算条件を満たさないため除外されました: ${skippedVars.join(', ')}
+            <strong>注意:</strong> 次の変数は、t検定の計算条件を満たさないため除外されました: ${escapeHtml(skippedVars.join(', '))}
         </div>`;
     }
 
@@ -276,12 +303,12 @@ function runIndependentTTest(currentData) {
         <i class="fas fa-info-circle"></i> <strong>Levene p</strong>: 等分散性の検定（Levene検定）のp値です。p &lt; .05 の場合、等分散ではない（分散が異なる）可能性が高いため、Welchのt検定（本分析のデフォルト）の結果がより信頼できます。
     </div>`;
 
-    document.getElementById('test-results-table').innerHTML = resultsTableHtml;
+    renderComparisonTable(resultsTableHtml, testResults);
 
     if (testResults.length === 1) {
         const { n1, n2 } = testResults[0];
         renderSampleSizeInfo(resultsContainer, n1 + n2, [
-            { label: groups[0], count: n1 }, { label: groups[1], count: n2 },
+            { label: escapeHtml(groups[0]), count: n1 }, { label: escapeHtml(groups[1]), count: n2 },
             { label: '除外した行', count: currentData.length - n1 - n2 }
         ]);
     }
@@ -339,10 +366,12 @@ function runPairedTTest(currentData, pairs) {
         return;
     }
 
-    const preVars = pairs.map(p => p.pre);
-    const postVars = pairs.map(p => p.post);
-
-    displaySummaryStatistics([...new Set([...preVars, ...postVars])], currentData);
+    const issue = pairingError(currentData);
+    if (issue) { alert(issue); return; }
+    const summary = document.getElementById('summary-stats-section');
+    summary.replaceChildren();
+    document.getElementById('results-section').dataset.usedColumns =
+        JSON.stringify([...new Set(pairs.flatMap(p => [p.pre, p.post]))]);
 
     const resultsContainer = document.getElementById('test-results-section');
     resultsContainer.innerHTML = `
@@ -391,17 +420,17 @@ function runPairedTTest(currentData, pairs) {
         const { pre: preVar, post: postVar } = pair;
         const pairName = `${preVar} → ${postVar}`;
 
-        const pairedData = currentData
-            .map(row => ({ pre: row[preVar], post: row[postVar] }))
-            .filter(p => p.pre != null && !isNaN(p.pre) && p.post != null && !isNaN(p.post));
+        const audit = pairedRecords(currentData, preVar, postVar);
+        renderPairEvidence(summary, audit);
+        const pairedData = audit.used;
 
         if (pairedData.length < 2) {
             skippedPairs.push(`${pairName}（有効ペアが2件未満）`);
             return;
         }
 
-        const preValues = pairedData.map(p => p.pre);
-        const postValues = pairedData.map(p => p.post);
+        const preValues = pairedData.map(p => p.a);
+        const postValues = pairedData.map(p => p.b);
         const n = preValues.length;
 
         const mean1 = jStat.mean(preValues);
@@ -426,7 +455,7 @@ function runPairedTTest(currentData, pairs) {
         const ci_95_high = diffMean + margin;
 
         testResults.push({
-            varName: pairName,
+            varName: pairName, diffMean,
             groups: [pair.pre, pair.post],
             mean1, mean2, std1, std2, n1: n, n2: n, t_stat, p_value, cohens_d, df,
             ci_95_low, ci_95_high,
@@ -443,7 +472,7 @@ function runPairedTTest(currentData, pairs) {
             : `${formatTablePValue(result.p_value)} <strong>${result.significance}</strong>`;
         resultsTableHtml += `
             <tr>
-                <td style="font-weight: bold; color: #1e90ff;">${result.varName}</td>
+                <td style="font-weight: bold; color: #1e90ff;">${escapeHtml(result.varName)}</td>
                 <td>${result.mean1.toFixed(2)}</td>
                 <td>${result.std1.toFixed(2)}</td>
                 <td>${result.mean2.toFixed(2)}</td>
@@ -467,15 +496,15 @@ function runPairedTTest(currentData, pairs) {
 
     if (skippedPairs.length > 0) {
         resultsTableHtml += `<div class="warning-message" style="margin-top: 1rem; padding: 1rem; background-color: #fffbe6; border: 1px solid #fde68a; border-radius: 4px; color: #92400e;">
-            <strong>注意:</strong> 次の変数ペアは、t検定の計算条件を満たさないため除外されました: ${skippedPairs.join(', ')}
+            <strong>注意:</strong> 次の変数ペアは、t検定の計算条件を満たさないため除外されました: ${escapeHtml(skippedPairs.join(', '))}
         </div>`;
     }
 
-    document.getElementById('test-results-table').innerHTML = resultsTableHtml;
+    renderComparisonTable(resultsTableHtml, testResults, true);
 
     if (testResults.length === 1) {
         const n = testResults[0].n1;
-        renderSampleSizeInfo(resultsContainer, n, [{ label: '片方または両方が空欄の行', count: currentData.length - n }]);
+        renderSampleSizeInfo(resultsContainer, n, [{ label: '表内で両方の値がそろわない行', count: currentData.length - n }]);
     }
 
     if (testResults.length === 0) {
@@ -489,7 +518,7 @@ function runPairedTTest(currentData, pairs) {
     // Generate APA Table for Paired
     const headersPaired = ["Pair", "Pre M (SD)", "Post M (SD)", "|<em>t</em>|", "<em>df</em>", "<em>p</em>"];
     if (hasMultipleTests) headersPaired.push("<em>p</em><sub>Holm</sub>");
-    headersPaired.push("<em>d<sub>z</sub></em>", "n (pairs)");
+    headersPaired.push("Mean difference (Pre − Post)", "95% CI", "<em>d<sub>z</sub></em>", "n (pairs)");
     const rowsPaired = testResults.map(res => {
         const row = [
             res.varName,
@@ -500,7 +529,8 @@ function runPairedTTest(currentData, pairs) {
             formatTablePValue(res.p_value).replace('&lt;', '<')
         ];
         if (hasMultipleTests) row.push(formatTablePValue(res.p_adjusted).replace('&lt;', '<'));
-        row.push(res.cohens_d.toFixed(2), String(res.n1));
+        row.push(signed(res.diffMean), `[${res.ci_95_low.toFixed(2)}, ${res.ci_95_high.toFixed(2)}]`,
+            res.cohens_d.toFixed(2), String(res.n1));
         return row;
     });
 
@@ -537,6 +567,7 @@ function runOneSampleTTest(currentData) {
         return;
     }
 
+    document.getElementById('results-section').dataset.usedColumns = JSON.stringify([varName]);
     displaySummaryStatistics([varName], currentData);
 
     const values = currentData.map(row => row[varName]).filter(v => v != null && !isNaN(v));
@@ -982,6 +1013,7 @@ export function render(container, currentData, characteristics) {
         }
 
         selectedPairs.push({ pre: preVar, post: postVar });
+        document.getElementById('selected-pairs-list').dispatchEvent(new Event('change'));
         renderSelectedPairs();
     });
 
@@ -989,7 +1021,10 @@ export function render(container, currentData, characteristics) {
         if (e.target.closest('.remove-pair-btn')) {
             const index = e.target.closest('.remove-pair-btn').dataset.index;
             selectedPairs.splice(index, 1);
+            document.getElementById('selected-pairs-list').dispatchEvent(new Event('change'));
             renderSelectedPairs();
+            const buttons = document.querySelectorAll('.remove-pair-btn');
+            (buttons[index] || buttons[index - 1] || document.getElementById('paired-var-pre')).focus();
         }
     });
 

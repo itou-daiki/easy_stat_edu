@@ -171,6 +171,31 @@ export function displayVisualization(testResults, testType) {
                 ]
             };
 
+            if (testType === 'paired') {
+                // Break at each pair so that two different people are never connected.
+                const x = [], y = [];
+                result.group0Values.forEach((value, i) => {
+                    x.push(groupNames[0], groupNames[1], null);
+                    y.push(value, result.group1Values[i], null);
+                });
+                const pairTitle = titleControl.checked ? `対応する値（${result.n1}組）` : '';
+                viewOptions.views.push({
+                    key: 'paired', label: `同じ人の値を結ぶ（${result.n1}組）`,
+                    data: [{
+                        type: 'scatter', mode: 'lines+markers', x, y, connectgaps: false,
+                        line: { color: academicColors.palette[0], width: 1.6 },
+                        marker: { size: 7 }, opacity: result.n1 > 50 ? .35 : .75,
+                        hovertemplate: '%{x}: %{y}<extra></extra>'
+                    }],
+                    layout: getAcademicLayout({
+                        title: pairTitle, showlegend: false,
+                        xaxis: { title: xAxisTitle, type: 'category' },
+                        yaxis: { title: boxYAxisTitle }, margin: { t: 60, b: 80, l: 60, r: 20 }
+                    }),
+                    labels: { title: pairTitle, x: xAxisTitle, y: boxYAxisTitle },
+                    config: createPlotlyConfig('t-test_pairs', result.varName)
+                });
+            }
         } else if (testType === 'one-sample') {
             // A line trace with one category has no length. Span the paper in both views.
             const reference = {
