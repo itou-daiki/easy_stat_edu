@@ -2083,7 +2083,8 @@ async function showAnalysisView(analysisType, options = {}) {
     ++dataRequest;
     hideLoadingMessage();
     if (!currentAnalysisType) {
-        returnTarget = options.guided ? document.getElementById('guided-run-btn')
+        returnTarget = options.returnTo ? document.getElementById(options.returnTo)
+            : options.guided ? document.getElementById('guided-run-btn')
             : featureGrid.querySelector(`[data-analysis="${analysisType}"]`);
     }
     if (currentAnalysisType !== analysisType) {
@@ -2116,7 +2117,7 @@ async function showAnalysisView(analysisType, options = {}) {
         const analysisModule = await loadAnalysis(analysisType);
         if (version !== viewVersion) return;
         editors = installVisualizationEditors(analysisContent);
-        analysisModule.render(analysisContent, currentData, dataCharacteristics);
+        analysisModule.render(analysisContent, currentData, dataCharacteristics, options.guided?.context);
         registerAnalysisBilingualContent(analysisContent, analysisType);
         void typesetMathIn(analysisContent);
         injectAnalysisVisualIfMissing(analysisContent, analysisType);
@@ -3339,6 +3340,17 @@ function setupAISupport() {
         observer.observe(analysisContent, { childList: true, subtree: true, characterData: true });
         analysisContent.addEventListener('change', event => {
             if (event.target.closest?.('.visualization-item-editor, #tm-review')) return;
+            // The correlation module refreshes its rationale on each run. Other
+            // modules cannot reuse the beginner-mode checks for a new selection.
+            if (currentGuided && currentAnalysisType !== 'correlation'
+                && event.target.matches('select, input[type="radio"]')
+                && !event.target.closest('#analysis-results, #results-section')) {
+                const decision = analysisContent.querySelector('.guided-decision');
+                if (decision) {
+                    decision.remove();
+                    currentGuided = null;
+                }
+            }
             markAIResultsStale();
         });
         analysisContent.addEventListener('input', event => {

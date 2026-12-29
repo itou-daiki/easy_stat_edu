@@ -31,6 +31,7 @@ function looksLikeSequence(values) {
  * @returns {{
  *   numeric: Array<{name: string, n: number, unique: number, mean: number, sd: number}>,
  *   groupCandidates: Array<{name: string, levels: Array<{name: string, n: number}>}>,
+ *   written: string[],
  *   excluded: Array<{name: string, reason: 'id'|'constant'}>
  * }}
  */
@@ -78,7 +79,9 @@ export function profileColumns(data, characteristics) {
         .map(name => ({ name, levels: groupLevels(rows, name) }))
         .filter(column => column.levels.length >= 2);
 
-    return { numeric, groupCandidates, excluded };
+    const written = (characteristics?.textColumns || []).filter(name =>
+        !ID_NAME_PATTERN.test(name.trim()) && !ID_SUFFIX_PATTERN.test(name.trim()) && !excludedNames.has(name));
+    return { numeric, groupCandidates, excluded, written };
 }
 
 /**
@@ -118,7 +121,8 @@ export function groupWarnings(levels) {
 export function suggestDesign(profile) {
     const groupColumns = profile.groupCandidates
         .filter(column => column.levels.length <= MAX_GROUP_LEVELS)
-        .filter(column => !profile.numeric.some(numeric => numeric.name === column.name && numeric.unique > MAX_GROUP_LEVELS))
+        .filter(column => !profile.numeric.some(numeric => numeric.name === column.name)
+            || /クラス|学級|組$|群$|group|class/i.test(column.name))
         .map(column => column.name);
     const pairedColumns = profile.numeric
         .map(column => column.name)
@@ -127,7 +131,6 @@ export function suggestDesign(profile) {
     let suggested = null;
     if (pairedColumns.length >= 2 && groupColumns.length === 0) suggested = 'paired';
     else if (groupColumns.length > 0 && pairedColumns.length < 2) suggested = 'independent';
-    else if (groupColumns.length === 0 && profile.numeric.length >= 2) suggested = 'paired';
     return { suggested, groupColumns, pairedColumns };
 }
 

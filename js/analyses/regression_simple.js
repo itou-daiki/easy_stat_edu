@@ -14,10 +14,10 @@ function describeSlope(slope, r2, p, correlation) {
         ? 'The data provide evidence that the slope differs from zero.'
         : 'The data do not provide enough evidence that the slope differs from zero.';
     return bilingualHtml(
-        `回帰式で x を1増やすと、y は${change}。この直線は、目的変数のばらつきの約${fit}%を説明します。<br>
-        ${conclusion} ${stats}<br>この分析だけで原因と結果は決められません。`,
+        `回帰式では x が1大きいと、y の予測値は${change}。この直線は、目的変数のばらつきの約${fit}%を説明します。<br>
+        ${conclusion} ${stats}<br>この分析だけで原因と結果は決められません。新しいデータでの予測精度は、式を作るのに使わなかったデータで確かめます。`,
         `In this equation, when x increases by 1, the predicted y ${changeEn}. The line explains about ${fit}% of the variation in the outcome.<br>
-        ${conclusionEn} ${stats}<br>This analysis alone does not establish cause and effect.`
+        ${conclusionEn} ${stats}<br>This analysis alone does not establish cause and effect. Check accuracy on data held out from fitting.`
     );
 }
 

@@ -872,6 +872,10 @@ async function addSuggestedForceTerms(currentData, { auto = false } = {}) {
     }
 }
 
+function hasCategory(item) {
+    return item.category != null && String(item.category).trim() !== '';
+}
+
 async function runTextMining(currentData, review, reuse = false) {
     const inputMode = document.querySelector('[data-tm-input-mode].active')?.dataset.tmInputMode || 'column';
     const useDirectInput = inputMode === 'direct';
@@ -996,11 +1000,20 @@ async function runTextMining(currentData, review, reuse = false) {
         }));
 
         updateStatus('全体分析を描画中...');
+        const groupedCount = categoryVar ? items.filter(hasCategory).length : 0;
+        const emptyCount = useDirectInput ? 0 : currentData.length - items.length;
+        const counts = useDirectInput ? '' : bilingualHtml(
+            `全${currentData.length}行のうち、記述あり${items.length}件、空欄${emptyCount}件。` +
+                (categoryVar ? `群別集計は${groupedCount}件（群名なし${items.length - groupedCount}件を除外）。` : ''),
+            `${items.length} responses and ${emptyCount} blanks in ${currentData.length} rows. ` +
+                (categoryVar ? `Grouped analysis uses ${groupedCount} responses (${items.length - groupedCount} missing labels).` : '')
+        );
         overallContainer.innerHTML = `
             <div class="tm-section-title">
                 <h4>全体分析</h4>
                 <span>N=${items.length}</span>
             </div>
+            ${counts ? `<p id="tm-response-counts">${counts}</p>` : ''}
             ${review.applied()}
         `;
         await analyzeAndRender(items, overallContainer, 'overall', {
@@ -1025,7 +1038,7 @@ async function runTextMining(currentData, review, reuse = false) {
             renderCategorySections = () => {
                 if (categoryRenderPromise) return categoryRenderPromise;
                 categoryRenderPromise = (async () => {
-                    const grouped = items.filter(item => item.category != null && String(item.category).trim() !== '');
+                    const grouped = items.filter(hasCategory);
                     const groupedFrequency = computeTermMetrics(grouped.map(item => item.terms)).termFreq;
                     const categorySpecificity = computeCategorySpecificity(
                         grouped.map(item => ({ category: String(item.category), tokens: item.terms })),

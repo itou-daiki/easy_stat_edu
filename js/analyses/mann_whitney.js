@@ -4,76 +4,11 @@
  * @description 2群間のノンパラメトリック検定（順序尺度・非正規分布用）
  */
 
-import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getAcademicLayout, academicColors, InterpretationHelper, showError, generateAPATableHtml, addSignificanceBrackets } from '../utils.js';
-
-/**
- * 要約統計量の計算と表示
- * @param {Array<string>} variables - 変数名配列
- * @param {Array<Object>} currentData - 分析対象データ
- */
-function displaySummaryStatistics(variables, currentData) {
-    const container = document.getElementById('summary-stats-section');
-
-    let tableHtml = `
-        <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
-            <h4 style="color: #1e90ff; margin-bottom: 1rem; font-size: 1.3rem; font-weight: bold;">
-                <i class="fas fa-table"></i> 要約統計量
-            </h4>
-            <div class="table-container" style="overflow-x: auto;">
-                <table class="table">
-                    <thead style="background: #f8f9fa;">
-                        <tr>
-                            <th style="font-weight: bold; color: #495057;">変数名</th>
-                            <th>有効N</th>
-                            <th>平均値</th>
-                            <th>中央値</th>
-                            <th>標準偏差</th>
-                            <th>最小値</th>
-                            <th>最大値</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-    `;
-
-    variables.forEach(varName => {
-        const values = currentData.map(row => row[varName]).filter(v => v != null && !isNaN(v));
-        if (values.length > 0) {
-            const jstat = jStat(values);
-            const stats = {
-                n: values.length,
-                mean: jstat.mean(),
-                median: jstat.median(),
-                std: jstat.stdev(true),
-                min: jstat.min(),
-                max: jstat.max()
-            };
-
-            tableHtml += `
-                <tr>
-                    <td style="font-weight: bold; color: #1e90ff;">${varName}</td>
-                    <td>${stats.n}</td>
-                    <td>${stats.mean.toFixed(2)}</td>
-                    <td>${stats.median.toFixed(2)}</td>
-                    <td>${stats.std.toFixed(2)}</td>
-                    <td>${stats.min.toFixed(2)}</td>
-                    <td>${stats.max.toFixed(2)}</td>
-                </tr>
-            `;
-        }
-    });
-
-    tableHtml += `
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    `;
-
-    container.innerHTML = tableHtml;
-}
+import { exactRankP } from '../utils/rank_permutation.js';
+import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getAcademicLayout, academicColors, InterpretationHelper, escapeHtml, generateAPATableHtml, addSignificanceBrackets } from '../utils.js';
 
 // マン・ホイットニーのU検定を実行
-function runMannWhitneyTest(currentData) {
+function runMannWhitneyTest(currentData, ordinal) {
     const groupVar = document.getElementById('group-var').value;
     const depVarSelect = document.getElementById('dep-var-multiselect-hidden');
     const selectedVars = depVarSelect ? Array.from(depVarSelect.selectedOptions).map(o => o.value) : [];
@@ -87,7 +22,8 @@ function runMannWhitneyTest(currentData) {
         return;
     }
 
-    const groups = [...new Set(currentData.map(row => row[groupVar]).filter(v => v != null))];
+    const groupOf = row => String(row[groupVar] ?? '').trim();
+    const groups = [...new Set(currentData.map(groupOf).filter(Boolean))];
     if (groups.length !== 2) {
         alert(`グループ変数は2群である必要があります（現在: ${groups.length}群）`);
         return;
@@ -102,18 +38,14 @@ function runMannWhitneyTest(currentData) {
             <div id="test-results-table"></div>
             <div style="margin-top: 1.5rem;">
                <h5 style="font-size: 1.1rem; color: #4b5563; margin-bottom: 0.5rem;"><i class="fas fa-file-alt"></i> 論文報告用テーブル (APAスタイル風)</h5>
-               <p style="font-size: 0.9rem; color: #6b7280; margin-bottom: 0.5rem;">以下のHTMLをコピーしてWord等に貼り付けると、論文作成に役立ちます。</p>
+               <p style="font-size: 0.9rem; color: #6b7280; margin-bottom: 0.5rem;">横に長い表は左右にスクロールできます。「表をコピー」で全列をコピーします。</p>
                <div id="reporting-table-container"></div>
             </div>
         </div>
     `;
 
-    const group0Data = currentData.filter(row => row[groupVar] === groups[0]);
-    const group1Data = currentData.filter(row => row[groupVar] === groups[1]);
-    const n1Total = group0Data.length;
-    const n2Total = group1Data.length;
-    const NTotal = n1Total + n2Total;
-
+    const group0Data = currentData.filter(row => groupOf(row) === groups[0]);
+    const group1Data = currentData.filter(row => groupOf(row) === groups[1]);
     const testResults = [];
     const skippedVars = [];
 
@@ -180,7 +112,8 @@ function runMannWhitneyTest(currentData) {
         if (stdU > 0) zRaw = (u - meanU) / stdU;
         const z = Math.abs(zRaw);
         const pLower = jStat.normal.cdf(zRaw, 0, 1);
-        const p_value = 2 * Math.min(pLower, 1 - pLower);
+        const exactP = N <= 30 ? exactRankP(allData.map(d => d.rank), rankSum1, n1) : null;
+        const p_value = exactP ?? (2 * Math.min(pLower, 1 - pLower));
         const r = z / Math.sqrt(N);
 
         let significance = p_value < 0.01 ? '**' : p_value < 0.05 ? '*' : p_value < 0.10 ? '†' : 'n.s.';
@@ -189,140 +122,63 @@ function runMannWhitneyTest(currentData) {
         const meanRank2 = rankSum2 / n2;
 
         testResults.push({
-            varName, groups, meanRank1, meanRank2, u, z, p_value, r, significance,
+            varName, groups, exact: exactP !== null, meanRank1, meanRank2, u, z, p_value, r, significance,
             group0Values, group1Values, n1, n2, rankSum1, rankSum2,
             stats0, stats1
         });
     });
 
-    // === 学術論文形式の統合テーブル ===
-    let resultsTableHtml = `
-        <div class="table-container" style="overflow-x: auto;">
-            <table class="table" style="border-collapse: collapse; width: 100%;">
-                <thead style="background: #f8f9fa;">
-                    <tr style="border-top: 2px solid #333; border-bottom: 1px solid #999;">
-                        <th rowspan="2" style="font-weight: bold; color: #495057; vertical-align: bottom; padding: 0.5rem;"></th>
-                        <th colspan="3" style="text-align: center; font-weight: bold; padding: 0.5rem; border-left: 1px solid #dee2e6;">${groups[0]}（<em>n</em>=${n1Total}）</th>
-                        <th colspan="3" style="text-align: center; font-weight: bold; padding: 0.5rem; border-left: 1px solid #dee2e6;">${groups[1]}（<em>n</em>=${n2Total}）</th>
-                        <th colspan="2" style="text-align: center; font-weight: bold; padding: 0.5rem; border-left: 1px solid #dee2e6;">群間の差の検定</th>
-                    </tr>
-                    <tr style="border-bottom: 2px solid #333;">
-                        <th style="text-align: center; padding: 0.4rem; border-left: 1px solid #dee2e6;">平均</th>
-                        <th style="text-align: center; padding: 0.4rem;"><em>SD</em></th>
-                        <th style="text-align: center; padding: 0.4rem;">中央値</th>
-                        <th style="text-align: center; padding: 0.4rem; border-left: 1px solid #dee2e6;">平均</th>
-                        <th style="text-align: center; padding: 0.4rem;"><em>SD</em></th>
-                        <th style="text-align: center; padding: 0.4rem;">中央値</th>
-                        <th style="text-align: center; padding: 0.4rem; border-left: 1px solid #dee2e6;">統計量（<em>U</em>）</th>
-                        <th style="text-align: center; padding: 0.4rem;">効果量（<em>r</em>）</th>
-                    </tr>
-                </thead>
-                <tbody>
-    `;
-
-    testResults.forEach(res => {
-        const uDisplay = Math.round(res.u);
-        resultsTableHtml += `
-            <tr style="border-bottom: 1px solid #eee;">
-                <td style="font-weight: bold; color: #333; padding: 0.5rem; white-space: nowrap;">${res.varName}</td>
-                <td style="text-align: center; padding: 0.5rem; border-left: 1px solid #dee2e6;">${res.stats0.mean.toFixed(2)}</td>
-                <td style="text-align: center; padding: 0.5rem;">${res.stats0.sd.toFixed(2)}</td>
-                <td style="text-align: center; padding: 0.5rem;">${res.stats0.median.toFixed(2)}</td>
-                <td style="text-align: center; padding: 0.5rem; border-left: 1px solid #dee2e6;">${res.stats1.mean.toFixed(2)}</td>
-                <td style="text-align: center; padding: 0.5rem;">${res.stats1.sd.toFixed(2)}</td>
-                <td style="text-align: center; padding: 0.5rem;">${res.stats1.median.toFixed(2)}</td>
-                <td style="text-align: center; padding: 0.5rem; border-left: 1px solid #dee2e6; font-weight: ${res.significance ? 'bold' : 'normal'};">${uDisplay}${res.significance}</td>
-                <td style="text-align: center; padding: 0.5rem;">${res.r.toFixed(2)}</td>
-            </tr>
-        `;
-    });
-
-    resultsTableHtml += `
-                </tbody>
-            </table>
-        </div>
-        <p style="color: #6b7280; margin-top: 0.5rem; font-size: 0.85rem;">
-            <em>N</em>=${NTotal}　**<em>p</em>&lt;.01　*<em>p</em>&lt;.05　†<em>p</em>&lt;.10
-        </p>
-    `;
+    // Keep the same observations and precision in the display, copy and report.
+    const labels = groups.map(escapeHtml);
+    const descriptions = ordinal ? ['平均順位'] : ['平均', 'SD', '中央値'];
+    const rows = testResults.map(res => [
+        escapeHtml(res.varName), `${res.n1} / ${res.n2}`, `N=${res.n1 + res.n2}`,
+        ...(ordinal ? [res.meanRank1, res.meanRank2]
+            : [res.stats0, res.stats1].flatMap(stats => [stats.mean, stats.sd, stats.median])
+        ).map(value => value.toFixed(2)),
+        res.exact ? '並べ替え' : '正規近似',
+        res.p_value < 0.001 ? '&lt; .001' : res.p_value.toFixed(3),
+        `${res.u} ${res.significance}`, res.r.toFixed(2)
+    ]);
+    const headers = ['変数', `有効数（${labels[0]} / ${labels[1]}）`, '合計',
+        ...labels.flatMap(group => descriptions.map(label => `${group}<br>${label}`)),
+        '計算法', '両側 p', '統計量（U）', '効果量（r）'];
+    const note = '有効数は群と数値がそろった行です。合計30件以下では同順位を保って群を全通り並べ替えます。両側 p は小さい方の片側確率の2倍です（上限1）。効果量 r は正規近似の |Z| / √N です。';
+    let resultsTableHtml = rows.length ? `
+        <div class="table-container mw-results" role="region" aria-label="U検定の結果" tabindex="0" style="overflow-x: auto;"><table class="table">
+            <thead><tr>${headers.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map(row => `<tr>${row.map((cell, i) => `<td data-heading="${headers[i].replace('<br>', ' ')}">${cell}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table></div><p>${note}</p>` : '';
 
     if (skippedVars.length > 0) {
         resultsTableHtml += `<div class="warning-message" style="margin-top: 1rem; padding: 1rem; background-color: #fffbe6; border: 1px solid #fde68a; border-radius: 4px; color: #92400e;">
-            <strong>注意:</strong> 次の変数は、片方または両方のグループのサンプルサイズが2未満だったため、分析から除外されました: ${skippedVars.join(', ')}
+            <strong>注意:</strong> 次の変数は、片方または両方のグループのサンプルサイズが2未満だったため、分析から除外されました: ${skippedVars.map(escapeHtml).join(', ')}
         </div>`;
     }
 
     document.getElementById('test-results-table').innerHTML = resultsTableHtml;
 
-    // APA Reporting Table
-    generateReportingTable(testResults, groups, n1Total, n2Total, NTotal);
-
-    // サンプルサイズ情報
-    renderSampleSizeInfo(resultsContainer, currentData.length, [
-        { label: groups[0], count: group0Data.length, color: '#11b981' },
-        { label: groups[1], count: group1Data.length, color: '#f59e0b' }
-    ]);
-
-    displayInterpretation(testResults);
-    displayVisualization(testResults);
+    if (rows.length) {
+        const reportHeaders = ['Measure', `n (${labels[0]} / ${labels[1]})`, 'Total',
+            ...labels.flatMap(group => (ordinal ? ['Mean Rank'] : ['M', 'SD', 'Mdn']).map(label => `${group} ${label}`)),
+            'Method', 'p', 'U', 'r'];
+        document.getElementById('reporting-table-container').innerHTML = generateAPATableHtml(
+            'mw-apa-table', 'Table 1. Results of Mann-Whitney U Test', reportHeaders, rows, note
+        );
+        if (testResults.length === 1) {
+            const { n1, n2 } = testResults[0];
+            renderSampleSizeInfo(resultsContainer, n1 + n2, [
+                { label: groups[0], count: n1 }, { label: groups[1], count: n2 },
+                { label: '除外した行', count: currentData.length - n1 - n2 }
+            ]);
+        }
+        displayInterpretation(testResults);
+        displayVisualization(testResults);
+    } else {
+        document.getElementById('interpretation-section').replaceChildren();
+        document.getElementById('visualization-section').replaceChildren();
+    }
     document.getElementById('results-section').style.display = 'block';
-}
-
-function generateReportingTable(testResults, groups, n1Total, n2Total, NTotal) {
-    const tableDiv = document.getElementById('reporting-table-container');
-    if (!tableDiv || testResults.length === 0) return;
-
-    // APA style table with multi-level headers (rendered as custom HTML)
-    let html = `
-        <div id="mw-apa-table" style="font-family: var(--font-serif); margin: 1rem 0;">
-            <p style="font-style: italic; margin-bottom: 0.5rem;">Table 1. Results of Mann-Whitney U Test</p>
-            <table style="border-collapse: collapse; width: 100%; font-size: 0.9rem;">
-                <thead>
-                    <tr style="border-top: 2px solid #000; border-bottom: 1px solid #000;">
-                        <th rowspan="2" style="text-align: left; padding: 4px 8px; vertical-align: bottom;"></th>
-                        <th colspan="3" style="text-align: center; padding: 4px 8px; border-left: 1px solid #ccc;">${groups[0]} (<em>n</em>=${n1Total})</th>
-                        <th colspan="3" style="text-align: center; padding: 4px 8px; border-left: 1px solid #ccc;">${groups[1]} (<em>n</em>=${n2Total})</th>
-                        <th colspan="2" style="text-align: center; padding: 4px 8px; border-left: 1px solid #ccc;">Test</th>
-                    </tr>
-                    <tr style="border-bottom: 1px solid #000;">
-                        <th style="text-align: center; padding: 4px 6px; border-left: 1px solid #ccc;"><em>M</em></th>
-                        <th style="text-align: center; padding: 4px 6px;"><em>SD</em></th>
-                        <th style="text-align: center; padding: 4px 6px;"><em>Mdn</em></th>
-                        <th style="text-align: center; padding: 4px 6px; border-left: 1px solid #ccc;"><em>M</em></th>
-                        <th style="text-align: center; padding: 4px 6px;"><em>SD</em></th>
-                        <th style="text-align: center; padding: 4px 6px;"><em>Mdn</em></th>
-                        <th style="text-align: center; padding: 4px 6px; border-left: 1px solid #ccc;"><em>U</em></th>
-                        <th style="text-align: center; padding: 4px 6px;"><em>r</em></th>
-                    </tr>
-                </thead>
-                <tbody>
-    `;
-
-    testResults.forEach(res => {
-        const uDisplay = Math.round(res.u);
-        html += `
-            <tr>
-                <td style="text-align: left; padding: 4px 8px;">${res.varName}</td>
-                <td style="text-align: center; padding: 4px 6px; border-left: 1px solid #ccc;">${res.stats0.mean.toFixed(2)}</td>
-                <td style="text-align: center; padding: 4px 6px;">${res.stats0.sd.toFixed(2)}</td>
-                <td style="text-align: center; padding: 4px 6px;">${res.stats0.median.toFixed(2)}</td>
-                <td style="text-align: center; padding: 4px 6px; border-left: 1px solid #ccc;">${res.stats1.mean.toFixed(2)}</td>
-                <td style="text-align: center; padding: 4px 6px;">${res.stats1.sd.toFixed(2)}</td>
-                <td style="text-align: center; padding: 4px 6px;">${res.stats1.median.toFixed(2)}</td>
-                <td style="text-align: center; padding: 4px 6px; border-left: 1px solid #ccc;">${uDisplay}${res.significance}</td>
-                <td style="text-align: center; padding: 4px 6px;">${res.r.toFixed(2)}</td>
-            </tr>
-        `;
-    });
-
-    html += `
-                </tbody>
-            </table>
-            <p style="font-size: 0.8rem; margin-top: 0.25rem;"><em>N</em>=${NTotal}　**<em>p</em>&lt;.01　*<em>p</em>&lt;.05　†<em>p</em>&lt;.10</p>
-        </div>
-    `;
-
-    tableDiv.innerHTML = html;
 }
 
 function displayInterpretation(testResults) {
@@ -340,8 +196,8 @@ function displayInterpretation(testResults) {
     let interpretationHtml = '<ul style="list-style-type: disc; padding-left: 1.5rem; line-height: 1.6;">';
 
     testResults.forEach(result => {
-        const text = InterpretationHelper.interpretMannWhitney(result.p_value, result.meanRank1, result.meanRank2, result.groups, result.r);
-        interpretationHtml += `<li style="margin-bottom: 0.5rem;">${text}</li>`;
+        const text = InterpretationHelper.interpretMannWhitney(result.p_value, result.meanRank1, result.meanRank2, result.groups.map(escapeHtml), result.r);
+        interpretationHtml += `<li style="margin-bottom: 0.5rem;"><strong>${escapeHtml(result.varName)}</strong>　${text}</li>`;
     });
     interpretationHtml += '</ul>';
 
@@ -471,7 +327,7 @@ function displayVisualization(testResults) {
     titleControl.addEventListener('change', updateAllPlots);
 }
 
-export function render(container, currentData, characteristics) {
+export function render(container, currentData, characteristics, context = {}) {
     container.innerHTML = String.raw`
         <div class="mann-whitney-container">
             <div class="analysis-title">
@@ -487,7 +343,7 @@ export function render(container, currentData, characteristics) {
                 <div class="collapsible-content collapsed">
                     <div class="note">
                         <strong><i class="fas fa-lightbulb"></i> マン・ホイットニーのU検定とは？</strong>
-                        <p>2つのグループの間に差があるかを調べる方法ですが、t検定と違って「平均値」ではなく「順位（ランキング）」を使って比較します。データが極端な値を含んでいたり、人数が少ない場合に適しています。</p>
+                        <p>2群の値を一緒に並べて順位をつけます。同じ値には平均順位を割り当てます。少人数では違いを捉えにくいため、図で個々の値も確かめましょう。</p>
                     </div>
                     <h4>どういう時に使うの？</h4>
                     <ul>
@@ -496,7 +352,7 @@ export function render(container, currentData, characteristics) {
                     </ul>
                     <h4>結果の読み方</h4>
                     <ul>
-                        <li><strong>p値:</strong> 0.05より小さければ、2つのグループに「差がある」といえます。</li>
+                        <li><strong>p値:</strong> 0.05より小さい場合、2群の順位に偏りがあると考えます。平均値の差については判断できません。</li>
                         <li><strong>Z値・U値:</strong> 検定のための統計量です。報告するときに使います。</li>
                     </ul>
                 </div>
@@ -514,7 +370,7 @@ export function render(container, currentData, characteristics) {
                         <p>マン・ホイットニーのU検定 (Wilcoxon Rank Sum Test) を使用しています。</p>
                         <ul>
                             <li><strong>統計量 (U):</strong> 順位和から算出 (\( U_1 = R_1 - \frac{n_1(n_1+1)}{2} \))</li>
-                            <li><strong>p値:</strong> 正規近似 (Z検定) を使用 (タイ/同順位がある場合は分散の補正あり)</li>
+                            <li><strong>p値:</strong> 有効数の合計が30件以下では群の割り当てを全通り調べます。31件以上では同順位を補正した正規近似を使います。</li>
                             <li><strong>効果量 (r):</strong> \( r = \frac{|Z|}{\sqrt{N}} \) （Nは総サンプル数）</li>
                             <li>※ 大標本では正規近似を使用します。同順位の多さや各群の標本数も確認してください。</li>
                         </ul>
@@ -556,5 +412,5 @@ export function render(container, currentData, characteristics) {
         placeholder: '変数を選択...'
     });
 
-    createAnalysisButton('run-btn-container', '分析を実行', () => runMannWhitneyTest(currentData), { id: 'run-u-test-btn' });
+    createAnalysisButton('run-btn-container', '分析を実行', () => runMannWhitneyTest(currentData, context.scale === 'ordinal'), { id: 'run-u-test-btn' });
 }

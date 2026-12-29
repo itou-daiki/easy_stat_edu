@@ -1,4 +1,4 @@
-import { renderDataOverview, createVariableSelector, createMultiSetSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, calculateLeveneTest, addSignificanceBrackets, getAcademicLayout, academicColors, createBoxPlotView, registerPlotlyViewOptions, bilingualHtml } from '../utils.js';
+import { renderDataOverview, createVariableSelector, createMultiSetSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, calculateLeveneTest, addSignificanceBrackets, escapeHtml, getAcademicLayout, academicColors, createBoxPlotView, registerPlotlyViewOptions, bilingualHtml } from '../utils.js';
 import { calculateTukeyP, performHolmCorrection } from '../utils/stat_distributions.js';
 
 // Pairwise t-test helper for Between-Subjects (Independent)
@@ -565,7 +565,9 @@ function runOneWayIndependentANOVA(currentData) {
         return;
     }
 
-    const groups = [...new Set(currentData.map(row => row[factorVar]))].filter(v => v != null).sort();
+    const groupOf = row => String(row[factorVar] ?? '').trim();
+    const groupedRows = currentData.filter(row => groupOf(row));
+    const groups = [...new Set(groupedRows.map(groupOf))].sort();
     if (groups.length < 2) {
         alert(`一要因分散分析（対応なし）には2群以上必要です（現在: ${groups.length} 群）`);
         return;
@@ -574,24 +576,28 @@ function runOneWayIndependentANOVA(currentData) {
     document.getElementById('analysis-results').style.display = 'none';
 
     // 1. Summary Statistics
-    displayANOVASummaryStatistics(dependentVars, currentData);
+    displayANOVASummaryStatistics(dependentVars, groupedRows);
 
     const testResults = [];
     const mainResultsTable = [];
+    const skipped = [];
 
     dependentVars.forEach(depVar => {
-        const groupData = {};
+        const groupData = Object.create(null);
         let totalN = 0;
         groups.forEach(g => {
-            groupData[g] = currentData
-                .filter(row => row[factorVar] === g)
+            groupData[g] = groupedRows
+                .filter(row => groupOf(row) === g)
                 .map(row => row[depVar])
                 .filter(v => v != null && !isNaN(v));
             totalN += groupData[g].length;
         });
 
+        if (groups.some(group => groupData[group].length < 2)) {
+            skipped.push(depVar);
+            return;
+        }
         const allValues = Object.values(groupData).flat();
-        if (allValues.length < groups.length) return;
 
         const grandMean = jStat.mean(allValues);
         let ssBetween = 0;
@@ -636,6 +642,7 @@ function runOneWayIndependentANOVA(currentData) {
 
         mainResultsTable.push({
             depVar,
+            counts: groups.map(g => groupData[g].length),
             overallMean: jStat.mean(allValues),
             overallStd: jStat.stdev(allValues, true),
             groupMeans,
@@ -670,7 +677,7 @@ function runOneWayIndependentANOVA(currentData) {
 
     // 2. Main Test Results Table
     const resultsContainer = document.getElementById('test-results-section');
-    const headers = ['変数', '全体M', '全体S.D', ...groups.map(g => `${g} M`), ...groups.map(g => `${g} S.D`), 'Levene p<br><small>(等分散性)</small>', '群間<br>自由度', '群内<br>自由度', 'F', 'p', 'sign', 'η²', 'ω²'];
+    const headers = ['変数', `有効数（${groups.map(escapeHtml).join(' / ')}）`, '全体M', '全体S.D', ...groups.map(g => `${g} M`), ...groups.map(g => `${g} S.D`), 'Levene p<br><small>(等分散性)</small>', '群間<br>自由度', '群内<br>自由度', 'F', 'p', 'sign', 'η²', 'ω²'];
     let tableHtml = `
         <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
             <h4 style="color: #1e90ff; margin-bottom: 1rem; font-size: 1.3rem; font-weight: bold;">
@@ -694,6 +701,7 @@ function runOneWayIndependentANOVA(currentData) {
 
         let rowHtml = '<tr>';
         rowHtml += `<td><strong>${res.depVar}</strong></td>`;
+        rowHtml += `<td>${res.counts.join(' / ')}</td>`;
         rowHtml += `<td>${res.overallMean.toFixed(2)}</td>`;
         rowHtml += `<td>${res.overallStd.toFixed(2)}</td>`;
         res.groupMeans.forEach(m => rowHtml += `<td>${m.toFixed(2)}</td>`);
@@ -718,13 +726,26 @@ function runOneWayIndependentANOVA(currentData) {
         ${mainResultsTable.some(r => r.omegaSquaredNegative) ? '<br><strong>ω²</strong>: 算出値が負の場合は0にクリップし、表に※を表示しています。' : ''}
     </div>
     <p style="font-size: 0.9em; text-align: right; margin-top: 0.5rem;">sign: p&lt;0.01** p&lt;0.05* p&lt;0.1†</p></div>`;
+    if (skipped.length) {
+        tableHtml += `<p class="warning-message">有効な回答が2件未満の群があるため除外しました。設問と群名を確認してください（${skipped.map(escapeHtml).join('、')}）。</p>`;
+    }
     resultsContainer.innerHTML = tableHtml;
+    if (!testResults.length) {
+        document.getElementById('interpretation-section').replaceChildren();
+        document.getElementById('visualization-section').replaceChildren();
+        document.getElementById('analysis-results').style.display = 'block';
+        return;
+    }
 
     // 3. Sample Size
-    const groupSampleSizes = groups.map((g, i) => {
-        return { label: g, count: currentData.filter(row => row[factorVar] === g).length, color: academicColors.palette[i % academicColors.palette.length] };
-    });
-    renderSampleSizeInfo(resultsContainer, currentData.length, groupSampleSizes);
+    if (mainResultsTable.length === 1) {
+        const { counts } = mainResultsTable[0];
+        const n = counts.reduce((sum, count) => sum + count, 0);
+        renderSampleSizeInfo(resultsContainer, n, [
+            ...groups.map((label, i) => ({ label, count: counts[i] })),
+            { label: '除外した行', count: currentData.length - n }
+        ]);
+    }
 
     // 4. Interpretation
     displayANOVAInterpretation(testResults, factorVar, 'independent');
@@ -835,11 +856,10 @@ function runOneWayRepeatedANOVA(currentData) {
         setContainer.appendChild(vizDiv);
 
 
-        // 1. Summary Stats
-        displayLocalSummaryStats(summaryDiv, dependentVars, currentData);
-
-        // Filter Data
-        const validData = currentData.map(row => dependentVars.map(v => row[v])).filter(vals => vals.every(v => v != null && !isNaN(v)));
+        // Summarize the same complete observations used in the repeated-measures test.
+        const complete = currentData.filter(row => dependentVars.every(v => row[v] != null && !isNaN(row[v])));
+        displayLocalSummaryStats(summaryDiv, dependentVars, complete);
+        const validData = complete.map(row => dependentVars.map(v => row[v]));
         const N = validData.length;
         const k = dependentVars.length;
 

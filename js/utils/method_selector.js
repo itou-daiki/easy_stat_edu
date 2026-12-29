@@ -18,7 +18,7 @@ function toNumber(value) {
 
 /**
  * 正規性の判定
- * - 全ての検定で p >= .05 なら正規性あり
+ * - 全ての検定で p >= .05 なら正規分布からのずれを検出せず
  * - n < 3 や全て同じ値で検定できない場合は「正規性を確認できない」としてノンパラメトリックへ
  * - n > 5000 は検定の対象外だが、大標本なので正規近似を用いる
  */
@@ -64,7 +64,7 @@ function leveneTest(groups) {
  * 別々のグループの平均値を比較する（対応なし）
  * @returns {{error?: string, analysisType, methodKey, preset, checks, normal, groups}}
  */
-export function selectGroupComparison(data, groupVar, valueVar) {
+export function selectGroupComparison(data, groupVar, valueVar, scale = 'quantity') {
     const groupMap = new Map();
     // 値が欠損していてもグループとしては数える（分析モジュール側のグループ数と一致させる）
     (data || []).forEach(row => {
@@ -81,6 +81,15 @@ export function selectGroupComparison(data, groupVar, valueVar) {
     if (groups.length < 2) return { error: 'too_few_groups', groups: summary };
     if (groups.some(group => group.n < 2)) return { error: 'group_too_small', groups: summary };
 
+    if (scale === 'ordinal') {
+        return {
+            analysisType: groups.length === 2 ? 'mann_whitney' : 'kruskal_wallis',
+            methodKey: groups.length === 2 ? 'mann_whitney' : 'kruskal',
+            groups: summary,
+            checks: summary.map(({ name, n }) => ({ kind: 'ordinal', label: name, n })),
+            preset: { mode: 'independent', groupVar, valueVars: [valueVar] }
+        };
+    }
     const checks = normalityChecks(groups.map(group => ({ label: group.name, values: group.values })));
     const normal = judgeNormality(checks);
     const levene = leveneTest(groups.map(group => group.values));
@@ -122,8 +131,8 @@ export function selectPairedComparison(data, vars) {
 
     let checks;
     if (uniqueVars.length === 2) {
-        const differences = rows.map(([first, second]) => second - first);
-        checks = normalityChecks([{ label: `${uniqueVars[1]} − ${uniqueVars[0]}`, values: differences, isDifference: true }])
+        const differences = rows.map(([first, second]) => first - second);
+        checks = normalityChecks([{ label: `${uniqueVars[0]} − ${uniqueVars[1]}`, values: differences, isDifference: true }])
             .map(check => ({ ...check, isDifference: true }));
     } else {
         checks = normalityChecks(uniqueVars.map((name, index) => ({ label: name, values: rows.map(values => values[index]) })));
@@ -259,10 +268,10 @@ export function selectPrediction(data, xVar, yVar) {
  * 列ごとに手法を判断し、同じ手法になった列どうしをまとめる（最初に選んだ列のまとまりが先頭）。
  * @returns {{error?: string, column?: string, groups?: Array<{methodKey, analysisType, normal, vars, checks}>}}
  */
-export function selectGroupComparisonMulti(data, groupVar, valueVars) {
+export function selectGroupComparisonMulti(data, groupVar, valueVars, scale = 'quantity') {
     const results = [];
     for (const valueVar of valueVars || []) {
-        const result = selectGroupComparison(data, groupVar, valueVar);
+        const result = selectGroupComparison(data, groupVar, valueVar, scale);
         if (result.error) return { ...result, column: valueVar };
         // 列が複数あるときは、どの列の確認結果かわかるように名前を付ける
         const checks = result.checks.map(check => (

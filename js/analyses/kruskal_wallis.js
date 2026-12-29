@@ -81,7 +81,7 @@ function runKruskalWallisTest(currentData) {
     resultsContainer.innerHTML = '';
     document.getElementById('summary-stats-section').innerHTML = ''; // 統合したのでサマリー領域は空にする
 
-    const groupDataMap = {};
+    const groupDataMap = Object.create(null);
     groups.forEach(g => {
         groupDataMap[g] = currentData.filter(row => row[groupVar] === g);
     });
@@ -97,6 +97,7 @@ function runKruskalWallisTest(currentData) {
                         <tr>
                             <th style="font-weight: bold; color: #495057;">変数</th>
                             <th>全体N</th>
+                            <th>有効数（${groups.join(' / ')}）</th>
                             <th>全体Mdn</th>
                             <th>全体IQR</th>
                             ${groups.map(g => `<th>${g}<br>Mdn</th><th>${g}<br>IQR</th><th>${g}<br>平均順位</th>`).join('')}
@@ -115,8 +116,8 @@ function runKruskalWallisTest(currentData) {
 
     selectedVars.forEach(varName => {
         // 各群のデータを取得
-        const groupValues = {};
-        const groupStats = {};
+        const groupValues = Object.create(null);
+        const groupStats = Object.create(null);
         let validGroups = 0;
         let allValidValuesForVar = [];
 
@@ -140,7 +141,7 @@ function runKruskalWallisTest(currentData) {
             }
         });
 
-        if (validGroups < 3) {
+        if (validGroups !== groups.length) {
             skippedVars.push(varName);
             return;
         }
@@ -164,9 +165,9 @@ function runKruskalWallisTest(currentData) {
         const N = rankedData.length;
 
         // 各群の順位和と平均順位
-        const rankSums = {};
-        const meanRanks = {};
-        const groupNs = {};
+        const rankSums = Object.create(null);
+        const meanRanks = Object.create(null);
+        const groupNs = Object.create(null);
         groups.forEach(g => {
             const groupRanks = rankedData.filter(d => d.group === g);
             groupNs[g] = groupRanks.length;
@@ -206,6 +207,7 @@ function runKruskalWallisTest(currentData) {
             <tr>
                 <td style="font-weight: bold; color: #1e90ff;">${varName}</td>
                 <td>${overallN}</td>
+                <td>${groups.map(g => groupNs[g]).join(' / ')}</td>
                 <td>${overallMedian.toFixed(2)}</td>
                 <td>${overallIqr.toFixed(2)}</td>
                 ${groups.map(g => {
@@ -228,7 +230,7 @@ function runKruskalWallisTest(currentData) {
 
     resultsTableHtml += `</tbody></table></div>
         <div style="font-size: 0.85rem; color: #6b7280; margin-top: 0.5rem;">
-            <i class="fas fa-info-circle"></i> <strong>解説</strong>: クラスカル・ウォリス検定は中央値や順位に注目するノンパラメトリック検定です。
+            <i class="fas fa-info-circle"></i> <strong>解説</strong>: 順位の分布を比べます。p値にはカイ二乗分布による近似を使います。特に5件未満の群があるときは近似が不正確になり得ます。
         </div>
         <p style="color: #6b7280; text-align: right; margin-top: 0.5rem; font-size: 0.9rem;">
             sign: p&lt;0.01** p&lt;0.05* p&lt;0.1† n.s.<br>
@@ -237,7 +239,7 @@ function runKruskalWallisTest(currentData) {
 
     if (skippedVars.length > 0) {
         resultsTableHtml += `<div class="warning-message" style="margin-top: 1rem; padding: 1rem; background-color: #fffbe6; border: 1px solid #fde68a; border-radius: 4px; color: #92400e;">
-            <strong>注意:</strong> 次の変数は、有効な群が3未満だったため分析から除外されました: ${skippedVars.join(', ')}
+            <strong>注意:</strong> 次の変数は、有効な値が2件未満の群があったため分析から除外されました: ${skippedVars.join(', ')}
         </div>`;
     }
 
@@ -261,14 +263,13 @@ function runKruskalWallisTest(currentData) {
     }
 
     // サンプルサイズ情報
-    const groupColors = ['#11b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#14b8a6', '#f97316'];
-    renderSampleSizeInfo(resultsContainer, currentData.length,
-        groups.map((g, i) => ({
-            label: g,
-            count: groupDataMap[g].length,
-            color: groupColors[i % groupColors.length]
-        }))
-    );
+    if (testResults.length === 1) {
+        const { groupNs, N } = testResults[0];
+        renderSampleSizeInfo(resultsContainer, N, [
+            ...groups.map(g => ({ label: g, count: groupNs[g] })),
+            { label: '除外した行', count: currentData.length - N }
+        ]);
+    }
 
     displayInterpretation(testResults);
     displayVisualization(testResults, groupVar);
@@ -283,10 +284,8 @@ function generateReportingTable(testResults, groups) {
 
     const headers = [
         "変数",
-        ...groups.map(g => {
-            const n = testResults[0]?.groupNs[g] ?? '';
-            return `${g} (n=${n})<br>Mean Rank`;
-        }),
+        `n (${groups.join(' / ')})`,
+        ...groups.map(g => `${g}<br>Mean Rank`),
         "<em>H</em>", "<em>df</em>", "<em>p</em>", "<em>ε²</em>"
     ];
 
@@ -295,6 +294,7 @@ function generateReportingTable(testResults, groups) {
         if (res.pValue < 0.001) pText = '< .001';
         return [
             res.varName,
+            groups.map(g => res.groupNs[g]).join(' / '),
             ...groups.map(g => res.meanRanks[g].toFixed(2)),
             res.H.toFixed(2),
             String(res.df),
@@ -627,13 +627,13 @@ export function render(container, currentData, characteristics) {
                     <ul>
                         <li><i class="fas fa-check"></i> <strong>正規性が仮定できない:</strong> データが正規分布に従っていないとき（外れ値や歪みが大きい場合）</li>
                         <li><i class="fas fa-check"></i> <strong>順位データ:</strong> リッカート尺度（例: 5段階評定）など順序データを比較したいとき</li>
-                        <li><i class="fas fa-check"></i> <strong>サンプルサイズが小さい:</strong> 各群の人数が少ないとき</li>
+                        <li><i class="fas fa-check"></i> <strong>群の人数を確認:</strong> 5件未満の群があると、p値の近似が不正確になることがあります</li>
                         <li><i class="fas fa-check"></i> <strong>3群以上:</strong> マン・ホイットニーU検定の多群版として使用</li>
                     </ul>
                     <h4>結果の読み方</h4>
                     <ul>
                         <li><strong>H値:</strong> クラスカル・ウォリスの検定統計量です。群間の順位の違いが大きいほどH値は大きくなります。</li>
-                        <li><strong>p値:</strong> 0.05より小さければ、少なくとも1つのグループペアに「差がある」と判断できます。</li>
+                        <li><strong>p値:</strong> 0.05より小さい場合は群の分布に違いがあると考えます。どの群が違うかは多重比較で確認します。</li>
                         <li><strong>事後検定:</strong> 全体検定が有意な場合、どのグループ間に差があるかをDunn検定で確認します。</li>
                     </ul>
                 </div>

@@ -4675,7 +4675,9 @@ export const InterpretationHelper = {
      * @param {string} var2 - 変数2の名前
      * @returns {string} 解釈文
      */
-    interpretCorrelation(r, p, var1, var2) {
+    interpretCorrelation(r, p, var1, var2, n, method = 'pearson') {
+        const symbol = method === 'spearman' ? 'ρ' : 'r';
+        const sample = Number.isInteger(n) ? `, n = ${n}` : '';
         const absR = Math.abs(r);
         const pEval = this.evaluatePValue(p);
 
@@ -4693,7 +4695,7 @@ export const InterpretationHelper = {
         let english = '';
 
         if (pEval.isSignificant) {
-            text += `には、<mark class="finding">統計上はっきりした<strong>${strength}${direction}の相関</strong>がありました</mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${pEval.text})</span>。`;
+            text += `には、<mark class="finding">統計上はっきりした<strong>${strength}${direction}の相関</strong>がありました</mark> <span class="finding-stats">(<em>${symbol}</em> = ${r.toFixed(2)}${sample}, ${pEval.text})</span>。`;
             if (r > 0) text += `<br>つまり、<strong>${var1}が高いほど、${var2}も高い</strong>傾向があります。`;
             else text += `<br>つまり、<strong>${var1}が高いほど、${var2}は低い</strong>傾向があります。`;
             text += '<br>ただし、相関だけでは原因と結果の関係は分かりません。';
@@ -4701,11 +4703,11 @@ export const InterpretationHelper = {
             const trendEn = r > 0
                 ? `Higher values of <strong>${var1}</strong> tended to occur with higher values of <strong>${var2}</strong>.`
                 : `Higher values of <strong>${var1}</strong> tended to occur with lower values of <strong>${var2}</strong>.`;
-            english = `<strong>${var1}</strong> and <strong>${var2}</strong> had <mark class="finding">a statistically clear <strong>${strengthEn} ${directionEn} correlation</strong></mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${pEval.text})</span>.<br>${trendEn}<br>Correlation alone does not establish cause and effect.`;
+            english = `<strong>${var1}</strong> and <strong>${var2}</strong> had <mark class="finding">a statistically clear <strong>${strengthEn} ${directionEn} correlation</strong></mark> <span class="finding-stats">(<em>${symbol}</em> = ${r.toFixed(2)}${sample}, ${pEval.text})</span>.<br>${trendEn}<br>Correlation alone does not establish cause and effect.`;
         } else {
-            text += `の相関は、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${formatPValue(p, { html: true })})</span>。`;
+            text += `の相関は、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(<em>${symbol}</em> = ${r.toFixed(2)}${sample}, ${formatPValue(p, { html: true })})</span>。`;
             text += '<br>ただし、この結果だけで「無関係」とは決められません。相関係数の大きさと散布図も見ます。';
-            english = `The correlation between <strong>${var1}</strong> and <strong>${var2}</strong> was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(<em>r</em> = ${r.toFixed(2)}, ${formatPValue(p, { html: true })})</span>.<br>This does not establish that the variables are unrelated. Also inspect the size of <em>r</em> and the scatterplot.`;
+            english = `The correlation between <strong>${var1}</strong> and <strong>${var2}</strong> was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(<em>${symbol}</em> = ${r.toFixed(2)}${sample}, ${formatPValue(p, { html: true })})</span>.<br>This does not establish that the variables are unrelated. Also inspect the size of <em>r</em> and the scatterplot.`;
         }
         return bilingualHtml(text, english);
     },
@@ -4744,8 +4746,9 @@ export const InterpretationHelper = {
             else if (absD < 0.5) dSizeEn = "small";
             else if (absD < 0.8) dSizeEn = "medium";
             else dSizeEn = "large";
-            dText = `, <em>d</em> = ${d.toFixed(2)} [${dSize}]`;
-            dTextEn = `, <em>d</em> = ${d.toFixed(2)} [${dSizeEn}]`;
+            const dLabel = comparisonType === 'paired' ? '<em>d</em><sub>z</sub>' : '<em>d</em>';
+            dText = `, ${dLabel} = ${d.toFixed(2)} [${dSize}]`;
+            dTextEn = `, ${dLabel} = ${d.toFixed(2)} [${dSizeEn}]`;
         }
 
         if (isReferenceComparison) {
@@ -4992,20 +4995,16 @@ export const InterpretationHelper = {
         else { effectSizeText = "大きい"; effectSizeTextEn = 'large'; }
 
         if (pEval.isSignificant) {
-            const higher = median1 > median2 ? var1 : var2;
-            const lower = median1 > median2 ? var2 : var1;
             text += `「<strong>${var1}</strong>」と「<strong>${var2}</strong>」には、<mark class="finding">統計上はっきりした変化がありました</mark> <span class="finding-stats">(${pEval.text})</span>。<br>`;
-            text += `表示上の中央値は、<strong>${higher}</strong>の方が<strong>${lower}</strong>より高い結果です。<br>`;
+            text += `中央値: ${var1} = ${median1.toFixed(2)}, ${var2} = ${median2.toFixed(2)}。<br>`;
             text += `変化の大きさ: <em>r</em> = ${r.toFixed(2)} [${effectSizeText}]`;
         } else {
             text += `「<strong>${var1}</strong>」と「<strong>${var2}</strong>」の変化は、<mark class="finding">今回のデータでは統計上はっきりしませんでした</mark> <span class="finding-stats">(${pEval.text})</span>。<br>`;
             text += `中央値: ${var1} = ${median1.toFixed(2)}, ${var2} = ${median2.toFixed(2)}。<br>`;
             text += `変化の大きさ: <em>r</em> = ${r.toFixed(2)} [${effectSizeText}]。ただし、この結果だけで「変化がない」とは決められません。`;
         }
-        const higherEn = median1 > median2 ? var1 : var2;
-        const lowerEn = median1 > median2 ? var2 : var1;
         const english = pEval.isSignificant
-            ? `<strong>${var1}</strong> and <strong>${var2}</strong> showed <mark class="finding">a statistically clear change</mark> <span class="finding-stats">(${pEval.text})</span>.<br>The displayed median was higher for <strong>${higherEn}</strong> than for <strong>${lowerEn}</strong>.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]`
+            ? `<strong>${var1}</strong> and <strong>${var2}</strong> showed <mark class="finding">a statistically clear change</mark> <span class="finding-stats">(${pEval.text})</span>.<br>Medians: ${var1} = ${median1.toFixed(2)}, ${var2} = ${median2.toFixed(2)}.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]`
             : `The change between <strong>${var1}</strong> and <strong>${var2}</strong> was <mark class="finding">not statistically clear in this sample</mark> <span class="finding-stats">(${pEval.text})</span>.<br>Medians: ${var1} = ${median1.toFixed(2)}, ${var2} = ${median2.toFixed(2)}.<br>Effect size: <em>r</em> = ${r.toFixed(2)} [${effectSizeTextEn}]. This result does not establish that there was no change.`;
         return bilingualHtml(text, english);
     }

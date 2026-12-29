@@ -69,6 +69,7 @@ export function installResearchPurposeField(anchor, onChange) {
 }
 
 function summarizeCheck(check) {
+    if (check.kind === 'ordinal') return { test: 'ordered_group', target: check.label, n: check.n };
     if (check.kind === 'correlation') {
         return { test: 'complete_pairs', target: check.label, n: check.n };
     }
@@ -119,18 +120,19 @@ export function buildAnalysisRationale(guided, analysisTitle) {
         return {
             selectionMode: 'manual',
             note: pick(
-                '利用者が手法の一覧から自分で選んだ分析です。手法の選択が研究の目的とデータに合っているかも確認してください。',
-                'The user chose this analysis from the method list. Also check whether the choice fits the research purpose and the data.'
+                '利用者が分析を手動で設定しました。手法の選択が研究の目的とデータに合っているかも確認してください。',
+                'The user configured this analysis manually. Also check whether the choice fits the research purpose and the data.'
             ),
             method: analysisTitle
         };
     }
     const method = getMethodCopy(guided.methodKey);
-    const alternativeKey = ALTERNATIVE_METHOD[guided.methodKey];
+    const ordinal = guided.context?.scale === 'ordinal';
+    const alternativeKey = ordinal ? null : ALTERNATIVE_METHOD[guided.methodKey];
     const correlation = guided.methodKey === 'pearson' || guided.methodKey === 'spearman';
     return {
         selectionMode: guided.isAlternative ? 'beginner_mode_alternative'
-            : correlation ? 'beginner_mode_selected' : 'beginner_mode_automatic',
+            : (correlation || ordinal) ? 'beginner_mode_selected' : 'beginner_mode_automatic',
         goal: guided.purposeLabel,
         variables: guided.context,
         method: method?.name || analysisTitle,
@@ -140,12 +142,21 @@ export function buildAnalysisRationale(guided, analysisTitle) {
                 `This method is run for comparison with the original method, ${getMethodCopy(guided.originalMethodKey).name}.`
             )
             : method?.reason,
-        decisionRule: correlation ? pick(
+        decisionRule: ordinal ? pick(
+            '順序だけを使って群を比べる。順位の結果から平均値の差を結論づけない。',
+            'Compare groups by ranks. Do not infer a difference in means.'
+        ) : correlation ? pick(
             '値の直線的な関係にはピアソン、順位に基づく単調な関係にはスピアマンを選ぶ。散布図で点の並び方と外れ値を確認する。',
             'Use Pearson for a linear relationship and Spearman for a monotone relationship based on ranks. Check the scatterplot for shape and outliers.'
+        ) : ['regression', 'regression_multiple'].includes(guided.methodKey) ? pick(
+            '予測に使う列と予測したい列の値がそろう行を使う。R²はこのデータへの当てはまり。原因や未使用データでの予測精度は判断できない。',
+            'Use complete rows for the predictors and outcome. R² measures fit here, not causation or accuracy on unseen data.'
+        ) : ['chi_square', 'fisher'].includes(guided.methodKey) ? pick(
+            '表の大きさと期待度数を確認してカイ二乗検定かFisherの正確確率検定を選ぶ。',
+            'Choose the chi-square or Fisher exact test using the table size and expected counts.'
         ) : pick(
-            'Shapiro-Wilk検定で p < .05 の群・変数があれば順位に基づく手法、なければ平均値に基づく手法を選ぶ。カテゴリの表は期待度数でカイ二乗検定とFisherの正確確率検定を選ぶ。',
-            'If any group or variable has Shapiro-Wilk p < .05, a rank-based method is used; otherwise a mean-based method. For category tables, expected counts decide between chi-square and Fisher\'s exact test.'
+            '量の比較では、Shapiro-Wilk検定で p < .05、少数、定数なら順位を使う。判定不可と非正規を区別し、p ≥ .05 で正規性を断定しない。',
+            'For quantitative comparisons use ranks for Shapiro-Wilk p < .05 or untestable tiny or constant samples. Non-rejection does not prove normality.'
         ),
         assumptionChecks: (guided.checks || []).map(summarizeCheck).filter(Boolean),
         alternativeMethod: alternativeKey ? getMethodCopy(alternativeKey).name : null

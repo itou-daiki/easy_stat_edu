@@ -1,7 +1,7 @@
 import { symbol } from '../method_diagrams.js';
 /**
  * 初学者モード（おまかせ分析）
- * 「やりたいこと」→「データの形」→「列の選択」→「分析する」の順に進み、
+ * 「やりたいこと」→「対応・尺度」→「列の選択」→「分析する」の順に進み、
  * 前提チェックの結果から適切な手法を選んで既存の分析画面で自動実行する。
  */
 import {
@@ -26,6 +26,7 @@ export const UI_MODES = { beginner: 'beginner', all: 'all' };
 const state = {
     purpose: null,
     design: null,
+    scale: 'quantity',
     groupVar: '',
     valueVars: [],
     pairedVars: [],
@@ -147,7 +148,7 @@ function groupOptions() {
 
 /** グループの人数が足りない列（値が入っている人で数える）。{ 列名: [人数が足りないグループ] } */
 function smallGroupsByColumn() {
-    const result = {};
+    const result = Object.create(null);
     for (const valueVar of state.valueVars) {
         const { tooSmall } = groupWarnings(groupLevels(deps.getData(), state.groupVar, valueVar));
         if (tooSmall.length) result[valueVar] = tooSmall;
@@ -187,6 +188,7 @@ function groupPreview() {
     return `
         <div class="guided-group-preview">
             <p>${pick(`${levels.length}グループ`, `${levels.length} groups`)}${levels.length === 2 ? pick('（2群の比較）', ' (two-group comparison)') : levels.length >= 3 ? pick('（3群以上の比較）', ' (three or more groups)') : ''}</p>
+            <span>${pick('群名がある行（設問の空欄を含む）', 'Rows with a group, including missing responses')}</span>
             <ul>${items}</ul>
             ${warnings.map(text => `<p class="guided-inline-warning">${text}</p>`).join('')}
         </div>`;
@@ -224,7 +226,7 @@ function pairedField(numeric) {
                 ${checked ? `<span class="guided-check-order">${pick(`${order + 1}回目`, `#${order + 1}`)}</span>` : ''}
             </label>`;
     }).join('');
-    const scaleWarning = state.pairedVars.length >= 2 && pairedScaleWarning(getProfile(), state.pairedVars)
+    const scaleWarning = state.scale !== 'ordinal' && state.pairedVars.length >= 2 && pairedScaleWarning(getProfile(), state.pairedVars)
         ? `<p class="guided-inline-warning">${pick(
             '選んだ列は、値の大きさがかなり違います。同じものを同じ単位で測った列（例：事前テストと事後テスト）か確認しましょう。別々のものを比べているなら「2つの数値の関係を調べる」が合っているかもしれません。',
             'The selected columns have very different values. Check that they measure the same thing in the same unit (e.g. pre- and post-test). If they measure different things, "Relationship between two numbers" may fit better.'
@@ -232,7 +234,7 @@ function pairedField(numeric) {
         : '';
     return `
         <div class="guided-field">
-            <span class="guided-field-label" id="guided-paired-label">${pick('比べたい数値の列（測った順に2つ以上選ぶ）', 'Numeric columns to compare (select 2+ in measurement order)')}</span>
+            <span class="guided-field-label" id="guided-paired-label">${isDirectional() ? pick('同じ質問の列を測った順に2つ選ぶ', 'Choose the same item twice, in order') : pick('比べたい数値の列（測った順に2つ以上選ぶ）', 'Numeric columns to compare (select 2+ in measurement order)')}</span>
             <p class="guided-field-help">${pick('同じものを同じ単位で測った列を選びます（例：事前と事後、1学期・2学期・3学期）', 'Choose columns that measure the same thing in the same unit (e.g. pre/post, term 1/2/3)')}</p>
             <div class="guided-check-grid" role="group" aria-labelledby="guided-paired-label">${items || `<p>${pick('使える列がありません', 'No suitable columns')}</p>`}</div>
             ${state.pairedVars.length ? `<p class="guided-field-help">${pick('比べる順', 'Order')}: ${state.pairedVars.map(escapeHtml).join(' → ')}</p>` : ''}
@@ -270,7 +272,7 @@ function variableFields() {
                 return selectField('groupVar', pick('グループを表す列', 'Group column'), groupOptions(),
                     pick('例：性別、クラス', 'e.g. gender, class')) + groupPreview()
                     + multiField('valueVars', pick('比べたい数値の列（いくつでも選べます）', 'Numeric columns to compare (choose any number)'),
-                        pick('例：数学・英語・理科。列ごとに正規性を確かめて、手法を選びます', 'e.g. math, English, science. Each column is checked separately'),
+                        pick('列ごとに、グループと回答の両方がある行を使います。', 'Each item uses rows with both a group and an answer.'),
                         numeric.filter(name => name !== state.groupVar));
             }
             if (state.design === 'paired') return pairedField(numeric);
@@ -284,7 +286,7 @@ function variableFields() {
                 + selectField('colVar', pick('2つ目のカテゴリの列', 'Second category column'), groupOptions(), pick('例：部活動', 'e.g. club'));
         case 'predict':
             return selectField('y', pick('予測したい列（結果）', 'Column to predict (outcome)'), numeric, pick('例：テストの点数', 'e.g. test score'))
-                + multiField('predictors', pick('予測に使う列（原因・手がかり。いくつでも選べます）', 'Predictor columns (cause / clue; choose any number)'),
+                + multiField('predictors', pick('予測の手がかりにする列（複数可）', 'Predictor columns (choose any number)'),
                     pick('1つなら単回帰分析、2つ以上なら重回帰分析になります', 'One column gives simple regression; two or more give multiple regression'),
                     numeric.filter(name => name !== state.y));
         default:
@@ -307,8 +309,20 @@ function pendingStep() {
                 if (!state.valueVars.length) return pick('「比べたい数値の列」を1つ以上選んでください。', 'Choose at least one numeric column to compare.');
                 return null;
             }
+            if (isDirectional() && state.pairedVars.length > 2) {
+                return pick('変化の向きを見る2列だけを残してください。', 'Keep just two columns to count changes.');
+            }
             if (state.pairedVars.length < 2) {
                 return pick(`比べたい列をあと${2 - state.pairedVars.length}つ選んでください。`, `Choose ${2 - state.pairedVars.length} more column(s).`);
+            }
+            const pairs = completeRows(state.pairedVars);
+            if (pairs.length < (isDirectional() ? 1 : 2)) {
+                return pick('値のそろう行が足りません。選んだ列と空欄を確認してください。', 'Too few complete rows. Check the columns and missing cells.');
+            }
+            if (!isDirectional() && state.pairedVars.length === 2
+                && pairs.every(row => Number(row[state.pairedVars[0]]) === Number(row[state.pairedVars[1]]))) {
+                return pick('両方に値がある行は全て差が0です。検定できる差がありません。列の選択を確認してください。',
+                    'All complete pairs are equal. There are no nonzero differences to test. Check your columns.');
             }
             return null;
         case 'relation':
@@ -332,7 +346,10 @@ function pendingStep() {
 function designHint() {
     if (!hasData()) return '';
     const hint = suggestDesign(getProfile());
-    if (!hint.suggested) return '';
+    if (!hint.suggested) return `<p class="guided-design-hint">${pick(
+        '人数が違っても、同じ人の前後を照合できれば「対応あり」です。1人1行にそろえて、未回答は空欄のままにします。',
+        'If you can match the same people, choose paired even with absences. Keep one row per person and leave missing cells blank.'
+    )}</p>`;
     const name = list => list.slice(0, 4)
         .map(item => pick(`「${escapeHtml(item)}」`, `"${escapeHtml(item)}"`))
         .join(pick('', ', '));
@@ -403,7 +420,7 @@ function termExplanations() {
 }
 
 function selectionGuide() {
-    const guide = getSelectionGuide(state.purpose, state.design);
+    const guide = getSelectionGuide(state.purpose, state.design, state.scale);
     if (!guide) return '';
     return `
         <aside class="guided-guide" aria-label="${pick('手法の選び方', 'How the method is chosen')}">
@@ -415,7 +432,7 @@ function selectionGuide() {
                     <tr><th scope="row">${label}</th>${cells.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}
                 </tbody>
             </table>
-            ${termExplanations()}
+            ${state.purpose === 'compare' && state.scale === 'ordinal' ? '' : termExplanations()}
         </aside>`;
 }
 
@@ -425,6 +442,72 @@ function question(number, title, body, extraClass = '') {
             <legend><span class="guided-q-num">Q${number}</span>${title}</legend>
             ${body}
         </fieldset>`;
+}
+
+function isDirectional() {
+    return state.purpose === 'compare' && state.design === 'paired' && state.scale === 'ordinal';
+}
+
+function completeRows(names) {
+    return deps.getData().filter(row => names.every(name => row[name] != null && String(row[name]).trim() !== ''));
+}
+
+function countLabel(n) {
+    const total = deps.getData().length;
+    return pick(`${total}行中${n}行（除外${total - n}行）`, `${n} of ${total} rows (${total - n} excluded)`);
+}
+
+function samplePreview() {
+    const lines = [];
+    if (state.purpose === 'compare' && state.design === 'independent' && state.groupVar) {
+        for (const column of state.valueVars) {
+            const levels = groupLevels(deps.getData(), state.groupVar, column);
+            const used = levels.reduce((sum, level) => sum + level.n, 0);
+            const counts = levels.map(level => `${escapeHtml(level.name)} (${level.n})`).join('、');
+            lines.push(`<strong>${escapeHtml(column)}</strong>　${countLabel(used)}　${counts}`);
+        }
+    } else if (state.purpose === 'compare' && state.design === 'paired' && state.pairedVars.length >= 2) {
+        const n = completeRows(state.pairedVars).length;
+        lines.push(pick('全ての回に値がある行', 'Complete across all measurements') + '　' + countLabel(n));
+        if (state.pairedVars.length > 2 && n < deps.getData().length) {
+            lines.push(pick('符号付順位検定では、比較する2列ごとに値のそろう行を使います。', 'Signed-rank tests use complete rows for each pair separately.'));
+        }
+    } else if (state.purpose === 'relation' && state.relationVars.length >= 2) {
+        lines.push(state.relationVars.length === 2 ? countLabel(completeRows(state.relationVars).length)
+            : pick('組ごとに両方の値がある行を使います。件数は相関表の n で確認できます。', 'Each pair uses its own complete rows. Check n in the matrix.'));
+    } else if (state.purpose === 'predict' && state.y && state.predictors.length) {
+        lines.push(`${state.predictors.map(escapeHtml).join('、')} → ${escapeHtml(state.y)}　${countLabel(completeRows([state.y, ...state.predictors]).length)}`);
+        lines.push(pick('予測に使える関係があっても、原因は決められません。新しいデータでの当たりやすさは別のデータで確かめます。',
+            'Prediction does not establish cause. Check accuracy on unseen data.'));
+    } else if (state.purpose === 'proportion' && state.rowVar && state.colVar && state.rowVar !== state.colVar) {
+        lines.push(countLabel(completeRows([state.rowVar, state.colVar]).length));
+    }
+    return lines.length ? `<div id="guided-sample" role="status">${lines.map(line => `<p>${line}</p>`).join('')}</div>` : '';
+}
+
+function showDirections() {
+    const [before, after] = state.pairedVars;
+    const rows = completeRows(state.pairedVars);
+    const counts = [0, 0, 0];
+    for (const row of rows) counts[1 - Math.sign(row[after] - row[before])]++;
+    const labels = [pick('上がった', 'Higher'), pick('同じ', 'Same'), pick('下がった', 'Lower')];
+    const title = `${before} → ${after}　${countLabel(rows.length)}`;
+    const result = panel.querySelector('#guided-directions');
+    result.innerHTML = `<table><caption>${escapeHtml(title)}</caption>
+        <thead><tr>${labels.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+        <tbody><tr>${counts.map(n => `<td>${n}</td>`).join('')}</tr></tbody></table>
+        <p>${pick('数字の大小で数えています。高い値が何を表すか、質問文と選択肢に戻って確認しましょう。', 'Counts follow numeric order. Check what a higher response means.')}</p>
+        <button type="button" class="guided-btn">${pick('表をコピー', 'Copy table')}</button> <span role="status"></span>`;
+    result.hidden = false;
+    result.querySelector('button').onclick = async () => {
+        try {
+            await navigator.clipboard.writeText([title, labels.join('\t'), counts.join('\t')].join('\n'));
+            result.querySelector('span').textContent = pick('コピーしました', 'Copied');
+        } catch {
+            result.querySelector('span').textContent = pick('表を選択してコピーしてください。', 'Select the table to copy it manually.');
+        }
+    };
+    result.focus();
 }
 
 function render() {
@@ -445,6 +528,15 @@ function render() {
         ? question(number++, pick('どんなデータを比べますか？', 'What kind of data are you comparing?'),
             `${designHint()}<div class="guided-choices guided-choices-two">${choiceList('guided-design', getDesigns(), state.design)}</div>${designExplanation()}`)
         : '';
+    const scaleQuestion = needsDesign && state.design
+        ? question(number++, pick('数値は何を表していますか？', 'What do the numbers represent?'),
+            `<div class="guided-choices guided-choices-two">${choiceList('guided-scale', [
+                { key: 'quantity', title: pick('差の大きさに意味がある', 'Differences have meaning'),
+                    description: pick('点数や時間など。10と20の差も、20と30の差も同じ10です。', 'Scores or time. A difference of 10 means the same throughout.') },
+                { key: 'ordinal', title: pick('段階の順序だけを使う', 'Use order only'),
+                    description: pick('満足度の1〜5など。1段階の差の大きさが同じとは限りません。', 'Ratings such as 1 to 5. Steps can be unequal.') }
+            ], state.scale)}</div>`)
+        : '';
     const correlationQuestion = state.purpose === 'relation'
         ? question(number++, pick('どんな関係を調べますか？', 'Which relationship do you want to measure?'),
             `<div class="guided-choices guided-choices-two">${choiceList('guided-correlation-method', [
@@ -463,7 +555,7 @@ function render() {
     const variableQuestion = dataLoaded && showVariables
         ? question(number++, pick('使う列を選んでください', 'Choose the columns'), `
             <div class="guided-variable-layout">
-                <div class="guided-fields">${variableFields()}${excludedNote()}</div>
+                <div class="guided-fields">${variableFields()}${samplePreview()}${excludedNote()}</div>
                 ${selectionGuide()}
             </div>`)
         : '';
@@ -476,17 +568,21 @@ function render() {
                 <button type="button" id="guided-demo">${pick('高校生のデータで試す', 'Try the high school demo')}</button>
                 <small>${pick('架空の60人分の成績や生活の記録', 'Grades and daily habits of 60 fictional students')}</small>
             </div>` : ''}
-        ${dataLoaded ? designQuestion + correlationQuestion + variableQuestion : ''}
+        ${dataLoaded ? designQuestion + scaleQuestion + correlationQuestion + variableQuestion : ''}
         ${showVariables || isOverview ? `
             <div class="guided-actions">
                 <button type="button" id="guided-run-btn" class="guided-run-btn" ${dataLoaded && !pending ? '' : 'disabled'}
                     ${pending ? 'aria-describedby="guided-run-status"' : ''}>
-                    ${isOverview ? pick('データの全体像を見る', 'View the overview') : pick('分析する', 'Analyze')}
+                    ${isOverview ? pick('データの全体像を見る', 'View the overview') : isDirectional() ? pick('変化を数える', 'Count changes') : pick('分析する', 'Analyze')}
                 </button>
                 ${pending ? `<p id="guided-run-status" class="guided-run-status">${pending}</p>` : ''}
                 <p class="guided-error" role="alert">${state.error ? escapeHtml(state.error) : ''}</p>
             </div>` : ''}
         ${dataLoaded ? `
+            ${isDirectional() ? '<section id="guided-directions" tabindex="-1" hidden></section>' : ''}
+            ${getProfile().written.length ? `<p class="guided-text-entry">
+                <button type="button" id="guided-text" class="guided-btn">${pick('自由記述を調べる', 'Explore written responses')}</button>
+                ${getProfile().written.slice(0, 3).map(escapeHtml).join('、')}</p>` : ''}
             <div class="guided-ai-consult">
                 <div class="guided-ai-consult-copy">
                     <strong>${pick('何から調べればよいか迷ったら', 'Not sure what to investigate first?')}</strong>
@@ -505,7 +601,9 @@ function render() {
 function purposeLabel() {
     const purpose = getPurposes().find(item => item.key === state.purpose);
     const design = state.purpose === 'compare' ? getDesigns().find(item => item.key === state.design) : null;
-    return [purpose?.title, design?.title].filter(Boolean).join(' / ');
+    const goal = !design ? purpose?.title : state.scale === 'ordinal'
+        ? pick('回答の順位を比較する', 'Compare response ranks') : pick('平均値を比較する', 'Compare averages');
+    return [goal, design?.title].filter(Boolean).join(' / ');
 }
 
 /** 現在の選択から手法を決める。失敗時は { error } */
@@ -515,11 +613,11 @@ function decide() {
         case 'compare':
             if (state.design === 'independent') {
                 if (!state.groupVar || !state.valueVars.length) return { error: 'need_vars' };
-                const multi = selectGroupComparisonMulti(data, state.groupVar, state.valueVars);
+                const multi = selectGroupComparisonMulti(data, state.groupVar, state.valueVars, state.scale);
                 if (multi.error) return multi;
                 const groups = multi.groups.map(group => ({
                     ...group,
-                    context: { groupVar: state.groupVar, valueVars: group.vars }
+                    context: { groupVar: state.groupVar, valueVars: group.vars, scale: state.scale }
                 }));
                 return { ...groups[0], groups, groupIndex: 0 };
             }
@@ -549,6 +647,7 @@ function runGuidedAnalysis() {
         deps.openAnalysis('eda');
         return;
     }
+    if (isDirectional()) return showDirections();
     const decision = decide();
     if (decision.error) {
         const smallGroups = (decision.groups || []).filter(group => group.n < 2);
@@ -580,7 +679,7 @@ function resetSelectionsFor(purpose) {
     Object.assign(state, {
         purpose,
         design: purpose === state.purpose ? state.design : null,
-        groupVar: '', valueVars: [], pairedVars: [], relationVars: [], correlationMethod: 'pearson', predictors: [], y: '', rowVar: '', colVar: '', error: ''
+        scale: 'quantity', groupVar: '', valueVars: [], pairedVars: [], relationVars: [], correlationMethod: 'pearson', predictors: [], y: '', rowVar: '', colVar: '', error: ''
     });
 }
 
@@ -690,6 +789,16 @@ async function askChatGPTAboutDataset() {
 }
 
 async function handleClick(event) {
+    if (event.target.closest('#guided-text')) {
+        const names = getProfile().written;
+        await deps.openAnalysis('text_mining', { returnTo: 'guided-text' });
+        const selector = document.getElementById('text-var');
+        if (selector && names.length === 1 && Array.from(selector.options).some(option => option.value === names[0])) {
+            selector.value = names[0];
+            selector.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return;
+    }
     if (event.target.closest('#guided-demo')) {
         const loaded = await deps.loadExample();
         if (!loaded || getUiMode() !== UI_MODES.beginner) return;
@@ -733,8 +842,9 @@ function handleChange(event) {
         revealNextQuestion(target);
         return;
     }
-    if (target.name === 'guided-design' || target.name === 'guided-correlation-method') {
+    if (['guided-design', 'guided-scale', 'guided-correlation-method'].includes(target.name)) {
         if (target.name === 'guided-design') state.design = target.value;
+        else if (target.name === 'guided-scale') state.scale = target.value;
         else state.correlationMethod = target.value;
         state.error = '';
         render();

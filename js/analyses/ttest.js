@@ -49,8 +49,9 @@ function displaySummaryStatistics(variables, currentData) {
     let tableHtml = `
         <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
             <h4 style="color: #1e90ff; margin-bottom: 1rem; font-size: 1.3rem; font-weight: bold;">
-                <i class="fas fa-table"></i> 要約統計量
+                <i class="fas fa-table"></i> 要約統計量（列ごとに集計）
             </h4>
+            <p>検定には群やペアの値がそろった行を使います。検定に使った数は下の結果表で確認できます。</p>
             <div class="table-container" style="overflow-x: auto;">
                 <table class="table">
                     <thead style="background: #f8f9fa;">
@@ -159,16 +160,17 @@ function runIndependentTTest(currentData) {
                 <thead style="background: #f8f9fa;">
                     <tr>
                         <th rowspan="2" style="font-weight: bold; color: #495057; vertical-align: middle;">変数</th>
-                        <th colspan="2">${groups[0]} (N=${group0Data.length})</th>
-                        <th colspan="2">${groups[1]} (N=${group1Data.length})</th>
-                        <th colspan="5">差の検定</th>
+                        <th colspan="2">${groups[0]}</th>
+                        <th colspan="2">${groups[1]}</th>
+                        <th colspan="5">差の検定（左群 − 右群）</th>
+                        <th rowspan="2">有効数<br>（${groups[0]} / ${groups[1]}）</th>
                     </tr>
                     <tr>
                         <th>平均</th>
                         <th>SD</th>
                         <th>平均</th>
                         <th>SD</th>
-                        <th>t</th>
+                        <th>|t|</th>
                         <th>df</th>
                         <th>p<br><small id="ttest-p-column-note">(Levene p)</small></th>
                         <th>効果量(d)</th>
@@ -252,6 +254,7 @@ function runIndependentTTest(currentData) {
                 </td>
                 <td>${result.cohens_d.toFixed(2)}</td>
                 <td>[${result.ci_95_low.toFixed(2)}, ${result.ci_95_high.toFixed(2)}]</td>
+                <td>${result.n1} / ${result.n2}</td>
             </tr>
         `;
     });
@@ -275,10 +278,13 @@ function runIndependentTTest(currentData) {
 
     document.getElementById('test-results-table').innerHTML = resultsTableHtml;
 
-    renderSampleSizeInfo(resultsContainer, currentData.length, [
-        { label: groups[0], count: group0Data.length, color: '#11b981' },
-        { label: groups[1], count: group1Data.length, color: '#f59e0b' }
-    ]);
+    if (testResults.length === 1) {
+        const { n1, n2 } = testResults[0];
+        renderSampleSizeInfo(resultsContainer, n1 + n2, [
+            { label: groups[0], count: n1 }, { label: groups[1], count: n2 },
+            { label: '除外した行', count: currentData.length - n1 - n2 }
+        ]);
+    }
 
     if (testResults.length === 0) {
         document.getElementById('results-section').style.display = 'block';
@@ -289,10 +295,9 @@ function runIndependentTTest(currentData) {
     displayVisualization(testResults, 'independent');
 
     // Generate APA Table
-    // Generate APA Table
-    const headers = ["Measure", `${groups[0]} (n=${testResults[0].n1}) M (SD)`, `${groups[1]} (n=${testResults[0].n2}) M (SD)`, "<em>t</em>", "<em>df</em>", "<em>p</em>"];
+    const headers = ["Measure", `${groups[0]} M (SD)`, `${groups[1]} M (SD)`, "|<em>t</em>|", "<em>df</em>", "<em>p</em>"];
     if (hasMultipleTests) headers.push("<em>p</em><sub>Holm</sub>");
-    headers.push("Cohen's <em>d</em>");
+    headers.push("Cohen's <em>d</em>", `n (${groups[0]} / ${groups[1]})`);
     const rows = testResults.map(res => {
         const row = [
             res.varName,
@@ -303,7 +308,7 @@ function runIndependentTTest(currentData) {
             formatTablePValue(res.p_value).replace('&lt;', '<')
         ];
         if (hasMultipleTests) row.push(formatTablePValue(res.p_adjusted).replace('&lt;', '<'));
-        row.push(res.cohens_d.toFixed(2));
+        row.push(res.cohens_d.toFixed(2), `${res.n1} / ${res.n2}`);
         return row;
     });
 
@@ -361,14 +366,15 @@ function runPairedTTest(currentData, pairs) {
                         <th rowspan="2" style="font-weight: bold; color: #495057; vertical-align: middle;">ペア</th>
                         <th colspan="2">事前 / 条件1</th>
                         <th colspan="2">事後 / 条件2</th>
-                        <th colspan="5">差の検定</th>
+                        <th colspan="5">差の検定（条件1 − 条件2）</th>
+                        <th rowspan="2">有効ペア数</th>
                     </tr>
                     <tr>
                         <th>平均</th>
                         <th>SD</th>
                         <th>平均</th>
                         <th>SD</th>
-                        <th>t</th>
+                        <th>|t|</th>
                         <th>df</th>
                         <th>p</th>
                         <th>効果量(dz)</th>
@@ -379,10 +385,9 @@ function runPairedTTest(currentData, pairs) {
     `;
 
     const testResults = [];
-    let totalN = 0;
     const skippedPairs = [];
 
-    pairs.forEach((pair, i) => {
+    pairs.forEach(pair => {
         const { pre: preVar, post: postVar } = pair;
         const pairName = `${preVar} → ${postVar}`;
 
@@ -398,7 +403,6 @@ function runPairedTTest(currentData, pairs) {
         const preValues = pairedData.map(p => p.pre);
         const postValues = pairedData.map(p => p.post);
         const n = preValues.length;
-        if (i === 0) totalN = currentData.length;
 
         const mean1 = jStat.mean(preValues);
         const mean2 = jStat.mean(postValues);
@@ -449,6 +453,7 @@ function runPairedTTest(currentData, pairs) {
                 <td data-inference-p="${result.inference_p}" data-p-adjustment="${hasMultipleTests ? 'holm' : 'none'}">${inferenceHtml}</td>
                 <td>${result.cohens_d.toFixed(2)}</td>
                 <td>[${result.ci_95_low.toFixed(2)}, ${result.ci_95_high.toFixed(2)}]</td>
+                <td>${result.n1}</td>
             </tr>
         `;
     });
@@ -468,7 +473,10 @@ function runPairedTTest(currentData, pairs) {
 
     document.getElementById('test-results-table').innerHTML = resultsTableHtml;
 
-    renderSampleSizeInfo(resultsContainer, totalN);
+    if (testResults.length === 1) {
+        const n = testResults[0].n1;
+        renderSampleSizeInfo(resultsContainer, n, [{ label: '片方または両方が空欄の行', count: currentData.length - n }]);
+    }
 
     if (testResults.length === 0) {
         document.getElementById('results-section').style.display = 'block';
@@ -479,9 +487,9 @@ function runPairedTTest(currentData, pairs) {
     displayVisualization(testResults, 'paired');
 
     // Generate APA Table for Paired
-    const headersPaired = ["Pair", "Pre M (SD)", "Post M (SD)", "<em>t</em>", "<em>df</em>", "<em>p</em>"];
+    const headersPaired = ["Pair", "Pre M (SD)", "Post M (SD)", "|<em>t</em>|", "<em>df</em>", "<em>p</em>"];
     if (hasMultipleTests) headersPaired.push("<em>p</em><sub>Holm</sub>");
-    headersPaired.push("<em>d<sub>z</sub></em>");
+    headersPaired.push("<em>d<sub>z</sub></em>", "n (pairs)");
     const rowsPaired = testResults.map(res => {
         const row = [
             res.varName,
@@ -492,7 +500,7 @@ function runPairedTTest(currentData, pairs) {
             formatTablePValue(res.p_value).replace('&lt;', '<')
         ];
         if (hasMultipleTests) row.push(formatTablePValue(res.p_adjusted).replace('&lt;', '<'));
-        row.push(res.cohens_d.toFixed(2));
+        row.push(res.cohens_d.toFixed(2), String(res.n1));
         return row;
     });
 
@@ -577,7 +585,7 @@ function runOneSampleTTest(currentData) {
                             <th>平均</th>
                             <th>SD</th>
                             <th>検定値(μ)</th>
-                            <th>t</th>
+                            <th>|t|</th>
                             <th>df</th>
                             <th>p</th>
                             <th>効果量(d)</th>
@@ -614,7 +622,7 @@ function runOneSampleTTest(currentData) {
         group0Values: values,
     }];
 
-    const headersOneSample = ["Measure", "M (SD)", `Test Value (μ)`, "<em>t</em>", "<em>df</em>", "<em>p</em>", "<em>d</em>"];
+    const headersOneSample = ["Measure", "M (SD)", `Test Value (μ)`, "|<em>t</em>|", "<em>df</em>", "<em>p</em>", "<em>d</em>"];
     const rowsOneSample = testResults.map(res => {
         let pText = res.p_value.toFixed(3);
         if (res.p_value < 0.001) pText = '< .001';

@@ -186,7 +186,7 @@ function renderCorrelationByMethod(selectedVars, currentData, matrixData) {
 
     const corrTableHtml = createCorrelationTable(selectedVars, matrix, pValues, nValues, ciLower, ciUpper, methodLabel);
     document.getElementById('correlation-table').innerHTML = corrTableHtml;
-    renderCorrelationInterpretation(selectedVars, matrix, pValues);
+    renderCorrelationInterpretation(selectedVars, matrix, pValues, nValues);
     document.getElementById('analysis-results').style.display = 'block';
 
     plotHeatmap(selectedVars, matrix, methodLabel);
@@ -208,13 +208,13 @@ function renderCorrelationByMethod(selectedVars, currentData, matrixData) {
                     if (p < 0.01) rText += '**';
                     else if (p < 0.05) rText += '*';
                     else if (p < 0.1) rText += '†';
-                    row.push(rText);
+                    row.push(`${rText} (n = ${nValues[i][j]})`);
                 }
             }
         }
         return row;
     });
-    const noteAPA = `†<em>p</em> < .10. *<em>p</em> < .05. **<em>p</em> < .01.`;
+    const noteAPA = `n = complete rows for each pair. Coefficients are rounded to two decimal places. †<em>p</em> < .10. *<em>p</em> < .05. **<em>p</em> < .01.`;
     document.getElementById('reporting-table-container-corr').innerHTML =
         generateAPATableHtml('corr-apa-table', `Table 1. ${methodLabel} Correlation Matrix`, headersAPA, rowsAPA, noteAPA);
     document.getElementById('correlation-method-selector')?.dispatchEvent(new CustomEvent('easystat:correlationresult', {
@@ -222,7 +222,7 @@ function renderCorrelationByMethod(selectedVars, currentData, matrixData) {
     }));
 }
 
-function renderCorrelationInterpretation(selectedVars, matrix, pValues) {
+function renderCorrelationInterpretation(selectedVars, matrix, pValues, nValues) {
     // Interpretation Section
     let interpretationHtml = '<ul style="list-style-type: disc; padding-left: 1.5rem; line-height: 1.6;">';
     let significantCount = 0;
@@ -238,14 +238,14 @@ function renderCorrelationInterpretation(selectedVars, matrix, pValues) {
                 // Determine if we should show interpretation (e.g. only significant ones or strong trends)
                 if (p < 0.05) {
                     significantCount++;
-                    interpretationHtml += `<li style="margin-bottom: 0.5rem;">${InterpretationHelper.interpretCorrelation(r, p, var1, var2)}</li>`;
+                    interpretationHtml += `<li style="margin-bottom: 0.5rem;">${InterpretationHelper.interpretCorrelation(r, p, var1, var2, nValues[i][j], currentCorrelationMethod)}</li>`;
                 }
             }
         }
     }
     interpretationHtml += '</ul>';
     if (significantCount === 0) {
-        interpretationHtml = '<p>選んだ変数の組み合わせでは、統計上はっきりした相関は見つかりませんでした。これは「無関係」と決める結果ではありません。相関係数の大きさと散布図も見ます。</p>';
+        interpretationHtml = '<p>選んだ変数の組み合わせでは、統計上はっきりした相関は見つかりませんでした。これは「無関係」と決める結果ではありません。相関係数の大きさと散布図も見ます。相関だけで原因と結果は決められません。</p>';
     }
 
     // Add Interpretation Area
@@ -335,6 +335,8 @@ function createCorrelationTable(variables, matrix, pValues, nValues, ciLower, ci
     const ciLowerArr = ciLower || [];
     const ciUpperArr = ciUpper || [];
     const label = methodLabel ? `${methodLabel} ` : '';
+    const roundsToOne = matrix.some((row, i) => row.some((r, j) =>
+        i !== j && Math.abs(r) < 1 && Math.abs(r).toFixed(3) === '1.000'));
 
     let html = `
         <div class="table-container">
@@ -371,13 +373,15 @@ function createCorrelationTable(variables, matrix, pValues, nValues, ciLower, ci
             if (hasCI && i !== j) {
                 cell += `<br><span style="font-size: 0.85em; color: #64748b;">95%CI [${low.toFixed(3)}, ${high.toFixed(3)}]</span>`;
             }
+            if (i !== j) cell += `<br><small>n = ${nValues[i][j]}</small>`;
             html += `<td style="${style}">${cell}</td>`;
         });
         html += '</tr>';
     });
 
     html += `</tbody></table></div>
-        <p style="font-size: 0.9em; text-align: right; margin-top: 0.5rem;">${label}相関係数・95%信頼区間（Fisher z変換）。p&lt;0.1† p&lt;0.05* p&lt;0.01**</p>
+        ${roundsToOne ? '<p>四捨五入で絶対値が 1.000 になった係数があります。散布図で点の並びや外れ値を確認しましょう。</p>' : ''}
+        <p style="font-size: 0.9em; text-align: right; margin-top: 0.5rem;">${label}相関係数・95%信頼区間（Fisher z変換による近似）。n は両方に値のある行数です。p&lt;0.1† p&lt;0.05* p&lt;0.01**</p>
     `;
 
     html += `
@@ -476,7 +480,7 @@ function plotHeatmap(variables, matrix, methodLabel) {
 }
 
 function plotScatterMatrix(variables, currentData, matrixData) {
-    // Share each complete column across traces. Never drop the end of the dataset.
+    // Preserve row positions until each pair has been matched.
     const columns = new Map(variables.map(name => [name, currentData.map(row => {
         const value = toNumericCell(row[name]);
         return Number.isFinite(value) ? value : null;
@@ -575,7 +579,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
             if (i === j) {
                 // 対角線：ヒストグラム
                 traces.push({
-                    x: columns.get(varRow),
+                    x: columns.get(varRow).filter(Number.isFinite),
                     type: 'histogram',
                     xaxis: xaxis,
                     yaxis: yaxis,
@@ -623,11 +627,14 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                 layout[txtYKey].showticklabels = false;
 
             } else {
-                // 左下：散布図
-
+                // Keep only complete pairs, so the accessible point counts match the table.
+                const x = columns.get(varCol);
+                const y = columns.get(varRow);
+                const complete = matrixData.nValues[i][j] === currentData.length;
+                const keep = (_, k) => x[k] !== null && y[k] !== null;
                 traces.push({
-                    x: columns.get(varCol),
-                    y: columns.get(varRow),
+                    x: complete ? x : x.filter(keep),
+                    y: complete ? y : y.filter(keep),
                     mode: 'markers',
                     type: 'scatter',
                     xaxis: xaxis,
@@ -764,6 +771,7 @@ export function render(container, currentData, characteristics) {
                         <i class="fas fa-table"></i> 相関行列
                     </h4>
                     <div id="correlation-method-selector" style="margin-bottom: 1rem;"></div>
+                    <p>散布図では、表の n と同じ行を使います。対角のヒストグラムは列ごとの集計です。</p>
                     <div id="correlation-table"></div>
                     <div style="margin-top: 1.5rem;">
                        <h5 style="font-size: 1.1rem; color: #4b5563; margin-bottom: 0.5rem;"><i class="fas fa-file-alt"></i> 論文報告用テーブル (APAスタイル風)</h5>

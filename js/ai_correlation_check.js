@@ -80,10 +80,12 @@ export function updateCorrelationCheck(table, english, output, closePanel) {
         const reportCell = reportTable?.tBodies[0]?.rows[Number(first.value) - 1]?.cells[Number(second.value)];
         const heading = document.createElement('strong');
         heading.textContent = method + ' · ' + headers[first.value] + ' × ' + headers[second.value] + '  ' + actual.toFixed(3);
+        const count = cell.querySelector('small')?.textContent;
+        if (count) heading.append(` (${count})`);
         let message;
         if (value === actual) {
-            message = t('係数が一致しました。説明の結論も表から言えるか考えましょう。',
-                'The coefficient matches. Does the table also support the conclusion?');
+            message = t('係数が一致しました。この組の件数を確かめ、原因と結果を断定していないか確認しましょう。',
+                'The coefficient matches. Check the sample size and watch for unsupported causal claims.');
         } else if (value === readCoefficient(interval?.[1])) {
             message = t('入力値は信頼区間の下限と一致します。上の行の係数を確認しましょう。',
                 'That is the lower confidence limit. Check the coefficient on the line above.');

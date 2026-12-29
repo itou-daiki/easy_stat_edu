@@ -6,6 +6,7 @@
  */
 
 import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getAcademicLayout, academicColors, InterpretationHelper, generateAPATableHtml, addSignificanceBrackets } from '../utils.js';
+import { exactRankP } from '../utils/rank_permutation.js';
 import { performHolmCorrection } from '../utils/stat_distributions.js';
 
 // ==========================================
@@ -119,12 +120,13 @@ function wilcoxonSignedRankTest(values1, values2) {
     let zRaw = 0;
     if (stdT > 0) {
         // 連続性補正付き
-        zRaw = (Math.abs(T - meanT) - 0.5) / stdT;
+        zRaw = Math.max(0, Math.abs(T - meanT) - 0.5) / stdT;
     }
     const z = Math.abs(zRaw);
 
     // p値（両側検定）
-    const p_value = 2 * (1 - jStat.normal.cdf(z, 0, 1));
+    const exactP = n <= 30 ? exactRankP(rankedData.map(d => d.rank), tPlus) : null;
+    const p_value = exactP ?? (2 * (1 - jStat.normal.cdf(z, 0, 1)));
 
     // 効果量 r = |Z| / sqrt(n)
     const r = z / Math.sqrt(n);
@@ -138,6 +140,7 @@ function wilcoxonSignedRankTest(values1, values2) {
 
     return {
         n_total,
+        exact: exactP !== null,
         n,
         nZeros,
         tPlus,
@@ -167,6 +170,7 @@ function pairwiseWilcoxonPosthoc(pairResults) {
     const comparisons = pairResults.map(pr => ({
         var1: pr.var1,
         var2: pr.var2,
+        complete: pr.values1.length,
         n: pr.result.error ? 0 : pr.result.n,
         tPlus: pr.result.error ? 0 : pr.result.tPlus,
         tMinus: pr.result.error ? 0 : pr.result.tMinus,
@@ -217,6 +221,8 @@ function runWilcoxonTest(currentData) {
 
     const resultsContainer = document.getElementById('test-results-section');
 
+    document.getElementById('interpretation-section').replaceChildren();
+    document.getElementById('visualization-section').replaceChildren();
     if (selectedVars.length === 2) {
         runTwoSampleTest(selectedVars, currentData, resultsContainer);
     } else {
@@ -278,7 +284,7 @@ function runTwoSampleTest(selectedVars, currentData, resultsContainer) {
                 <thead style="background: #f8f9fa;">
                     <tr>
                         <th style="font-weight: bold; color: #495057;">比較ペア</th>
-                        <th>N(ペア)</th>
+                        <th>有効ペア / 差あり</th>
                         <th>${var1} Mdn</th>
                         <th>${var2} Mdn</th>
                         <th>T+</th>
@@ -293,7 +299,7 @@ function runTwoSampleTest(selectedVars, currentData, resultsContainer) {
                 <tbody>
                     <tr>
                         <td style="font-weight: bold; color: #1e90ff;">${var1} vs ${var2}</td>
-                        <td>${result.n}</td>
+                        <td>${result.n_total} / ${result.n}</td>
                         <td>${median1.toFixed(2)}</td>
                         <td>${median2.toFixed(2)}</td>
                         <td>${result.tPlus.toFixed(1)}</td>
@@ -308,17 +314,18 @@ function runTwoSampleTest(selectedVars, currentData, resultsContainer) {
             </table>
         </div>
         <p style="color: #6b7280; margin-top: 0.5rem; font-size: 0.9rem;">
+            差のある組が30組以下なら符号の組み合わせを全通り調べて両側p値を求め、31組以上なら正規近似を使います。<br>
             <strong>有意差</strong>: p&lt;0.01** p&lt;0.05* p&lt;0.1† n.s.<br>
             <strong>T</strong>: T = min(T+, T−)、<strong>r</strong>: 効果量 r = |Z| / &radic;n
-            ${result.nZeros > 0 ? `<br><strong>注意:</strong> 差がゼロのペア ${result.nZeros} 件は分析から除外されました。` : ''}
+            ${result.nZeros > 0 ? `<br><strong>注意:</strong> 差がゼロの${result.nZeros}組も中央値と箱ひげ図に含めます。順位は差のある組だけで計算します。` : ''}
         </p>
     `;
 
     // APA報告用テーブル
-    const headers = ["比較", "<em>N</em>", "<em>T</em>+", "<em>T</em>&minus;", "<em>T</em>", "<em>|Z|</em>", "<em>p</em>", "<em>r</em>"];
+    const headers = ["比較", "有効ペア / 差あり", "<em>T</em>+", "<em>T</em>&minus;", "<em>T</em>", "<em>|Z|</em>", "<em>p</em>", "<em>r</em>"];
     const rows = [[
         `${var1} vs ${var2}`,
-        String(result.n),
+        `${result.n_total} / ${result.n}`,
         result.tPlus.toFixed(1),
         result.tMinus.toFixed(1),
         result.T.toFixed(1),
@@ -330,13 +337,15 @@ function runTwoSampleTest(selectedVars, currentData, resultsContainer) {
         'wilcoxon-apa-table',
         'Table 1. Results of Wilcoxon Signed-Rank Test',
         headers, rows,
-        'Wilcoxon signed-rank test with continuity correction.'
+        result.exact ? 'Exact two-sided sign permutation of nonzero differences. Z is approximate.'
+            : 'Normal approximation with continuity correction.'
     );
 
     // サンプルサイズ情報
     renderSampleSizeInfo(resultsContainer, pairs.length, [
-        { label: var1, count: values1.length, color: '#11b981' },
-        { label: var2, count: values2.length, color: '#f59e0b' }
+        { label: '差のある組', count: result.n },
+        { label: '差がゼロの組', count: result.nZeros },
+        { label: '欠損で除外した行', count: currentData.length - pairs.length }
     ]);
 
     // 解釈
@@ -351,7 +360,7 @@ function runTwoSampleTest(selectedVars, currentData, resultsContainer) {
 }
 
 /**
- * 3変数以上の符号付順位検定 + Steel-Dwass事後検定
+ * 3変数以上の符号付順位検定 + Holm補正
  */
 function runMultipleSampleTest(selectedVars, currentData, resultsContainer) {
     // 全ペアワイズ比較
@@ -391,21 +400,22 @@ function runMultipleSampleTest(selectedVars, currentData, resultsContainer) {
         </div>
     `;
 
-    // 未補正の結果テーブル
+    // 未補正と補正後の確率を並べ、判定は補正後に統一する。
     let resultsTableHtml = `
         <div class="table-container" style="overflow-x: auto;">
             <table class="table">
                 <thead style="background: #f8f9fa;">
                     <tr>
                         <th style="font-weight: bold; color: #495057;">比較ペア</th>
-                        <th>N(ペア)</th>
+                        <th>有効ペア / 差あり</th>
                         <th>Mdn A</th>
                         <th>Mdn B</th>
                         <th>T+</th>
                         <th>T−</th>
                         <th>T</th>
                         <th>|Z|</th>
-                        <th>p値</th>
+                        <th>p値 (未補正)</th>
+                        <th>p値 (Holm補正)</th>
                         <th>有意差</th>
                         <th>効果量 r</th>
                     </tr>
@@ -413,13 +423,14 @@ function runMultipleSampleTest(selectedVars, currentData, resultsContainer) {
                 <tbody>
     `;
 
-    pairResults.forEach(pr => {
+    pairResults.forEach((pr, i) => {
+        const adjusted = posthocResults[i];
         const r = pr.result;
         if (r.error) {
             resultsTableHtml += `
                 <tr>
                     <td style="font-weight: bold; color: #1e90ff;">${pr.var1} vs ${pr.var2}</td>
-                    <td colspan="10" style="color: #92400e;">${r.error}</td>
+                    <td colspan="11" style="color: #92400e;">${r.error}</td>
                 </tr>
             `;
         } else {
@@ -429,7 +440,7 @@ function runMultipleSampleTest(selectedVars, currentData, resultsContainer) {
             resultsTableHtml += `
                 <tr>
                     <td style="font-weight: bold; color: #1e90ff;">${pr.var1} vs ${pr.var2}</td>
-                    <td>${r.n}</td>
+                    <td>${r.n_total} / ${r.n}</td>
                     <td>${median1.toFixed(2)}</td>
                     <td>${median2.toFixed(2)}</td>
                     <td>${r.tPlus.toFixed(1)}</td>
@@ -437,7 +448,8 @@ function runMultipleSampleTest(selectedVars, currentData, resultsContainer) {
                     <td>${r.T.toFixed(1)}</td>
                     <td>${r.z.toFixed(2)}</td>
                     <td>${pText}</td>
-                    <td><strong>${r.significance}</strong></td>
+                    <td>${adjusted.p_adjusted < 0.001 ? '&lt; .001' : adjusted.p_adjusted.toFixed(3)}</td>
+                    <td><strong>${adjusted.significance}</strong></td>
                     <td>${r.r.toFixed(2)}</td>
                 </tr>
             `;
@@ -449,9 +461,9 @@ function runMultipleSampleTest(selectedVars, currentData, resultsContainer) {
             </table>
         </div>
         <p style="color: #6b7280; margin-top: 0.5rem; font-size: 0.9rem;">
-            <strong>有意差</strong>: p&lt;0.01** p&lt;0.05* p&lt;0.1† n.s.（未補正p値）<br>
-            <strong>T</strong>: T = min(T+, T−)、<strong>r</strong>: 効果量 r = |Z| / &radic;n<br>
-            ※ 多重比較を行う場合は、下の事後検定（Holm補正）の調整済みp値を参照してください。
+            差のある組が30組以下なら符号の組み合わせを全通り調べて両側p値を求め、31組以上なら正規近似を使います。<br>
+            <strong>有意差</strong>: p&lt;0.01** p&lt;0.05* p&lt;0.1† n.s.（Holm補正後のp値で判定）<br>
+            <strong>T</strong>: T = min(T+, T−)、<strong>r</strong>: 効果量 r = |Z| / &radic;n
         </p>
     `;
     document.getElementById('test-results-table').innerHTML = resultsTableHtml;
@@ -462,30 +474,20 @@ function runMultipleSampleTest(selectedVars, currentData, resultsContainer) {
     // ペアワイズ事後検定結果の表示
     displayPosthocResults(posthocResults);
 
-    // サンプルサイズ情報
-    const groupColors = ['#11b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#14b8a6', '#f97316'];
-    renderSampleSizeInfo(resultsContainer, currentData.length,
-        selectedVars.map((v, i) => {
-            const count = currentData.map(row => toNumericCell(row[v])).filter(val => !isNaN(val)).length;
-            return { label: v, count, color: groupColors[i % groupColors.length] };
-        })
-    );
-
-    // 解釈
-    const interpretResults = pairResults.filter(pr => !pr.result.error).map(pr => ({
-        var1: pr.var1, var2: pr.var2, result: pr.result,
-        values1: pr.values1, values2: pr.values2
-    }));
-    displayInterpretation(interpretResults);
-
-    // 可視化
-    const vizResults = pairResults.filter(pr => !pr.result.error).map(pr => ({
-        var1: pr.var1, var2: pr.var2,
-        values1: pr.values1, values2: pr.values2,
-        significance: pr.result.significance,
-        p_value: pr.result.p_value
-    }));
-    displayVisualization(vizResults);
+    // Each comparison uses its own complete pairs. Apply the same inference
+    // to the report, interpretation and figure, in the original pair order.
+    const adjusted = pairResults.map((pair, i) => ({
+        ...pair,
+        result: { ...pair.result, p_value: posthocResults[i].p_adjusted, significance: posthocResults[i].significance }
+    })).filter(pair => !pair.result.error);
+    if (adjusted.length) {
+        displayInterpretation(adjusted);
+        document.getElementById('interpretation-content').insertAdjacentHTML('afterbegin',
+            '<p>各組で両方の値がそろった行を使います。解釈と図にはHolm補正後のp値を使います。</p>');
+        displayVisualization(adjusted.map(({ var1, var2, values1, values2, result }) => ({
+            var1, var2, values1, values2, significance: result.significance, p_value: result.p_value
+        })));
+    }
 }
 
 // ==========================================
@@ -510,7 +512,7 @@ function displayPosthocResults(posthocResults) {
                 <thead style="background: #f8f9fa;">
                     <tr>
                         <th>比較ペア</th>
-                        <th>N (ペア)</th>
+                        <th>有効ペア / 差あり</th>
                         <th>平均差</th>
                         <th>中央値差</th>
                         <th>|Z|</th>
@@ -537,7 +539,7 @@ function displayPosthocResults(posthocResults) {
             html += `
                 <tr>
                     <td>${c.var1} vs ${c.var2}</td>
-                    <td>${c.n}</td>
+                    <td>${c.complete} / ${c.n}</td>
                     <td>${c.meanDiff.toFixed(2)}</td>
                     <td>${c.medianDiff.toFixed(2)}</td>
                     <td>${c.z.toFixed(2)}</td>
@@ -555,6 +557,7 @@ function displayPosthocResults(posthocResults) {
             </table>
         </div>
         <p style="color: #6b7280; font-size: 0.9rem; margin-top: 0.5rem;">
+            差のある組が30組以下なら符号の組み合わせを全通り調べて両側p値を求め、31組以上なら正規近似を使います。<br>
             <strong>有意差</strong>: p&lt;0.01** p&lt;0.05* p&lt;0.1† n.s.（Holm補正適用済み）<br>
             <strong>r</strong>: 効果量 r = |Z| / &radic;n
         </p>
@@ -569,7 +572,7 @@ function displayPosthocResults(posthocResults) {
 function generateMultipleReportingTable(posthocResults) {
     const tableDiv = document.getElementById('reporting-table-container');
     const headers = [
-        "比較", "<em>N</em>", "<em>|Z|</em>",
+        "比較", "有効ペア / 差あり", "<em>|Z|</em>",
         "<em>p</em> (raw)", "<em>p</em> (adj)", "<em>r</em>"
     ];
 
@@ -578,7 +581,7 @@ function generateMultipleReportingTable(posthocResults) {
         const pAdjText = c.p_adjusted < 0.001 ? '< .001' : c.p_adjusted.toFixed(3);
         return [
             `${c.var1} vs ${c.var2}`,
-            String(c.n),
+            `${c.complete} / ${c.n}`,
             c.z.toFixed(2),
             pRawText,
             pAdjText,
@@ -590,7 +593,7 @@ function generateMultipleReportingTable(posthocResults) {
         'wilcoxon-multi-apa-table',
         'Table 1. Results of Wilcoxon Signed-Rank Test with Holm Correction',
         headers, rows,
-        'Pairwise Wilcoxon signed-rank tests with Holm correction for multiple comparisons.'
+        'Holm correction across pairs. Up to 30 nonzero differences: exact sign permutation. Otherwise: normal approximation.'
     );
 }
 
@@ -823,7 +826,7 @@ export function render(container, currentData, characteristics) {
                 <div class="collapsible-content collapsed">
                     <div class="note">
                         <strong><i class="fas fa-lightbulb"></i> ウィルコクソンの符号付順位検定とは？</strong>
-                        <p>同じ対象に対して2回測定した結果（事前・事後など）に差があるかを調べる方法です。対応ありt検定のノンパラメトリック版であり、データの正規性を仮定しません。差の「大きさ」と「方向」の両方を考慮して順位に基づいて検定します。</p>
+                        <p>同じ対象に対して2回測定した結果（事前・事後など）に差があるかを調べる方法です。対応ありt検定のノンパラメトリック版であり、差の分布が左右対称であることを仮定します。差の「大きさ」と「方向」の両方を考慮して順位に基づいて検定します。</p>
                     </div>
                     <h4>どういう時に使うの？</h4>
                     <ul>
@@ -838,7 +841,7 @@ export function render(container, currentData, characteristics) {
                     <ul>
                         <li><strong>T値:</strong> 正負の順位和のうち小さい方。T+は正の差の順位和、T−は負の差の順位和です。</li>
                         <li><strong>Z値:</strong> 正規近似による検定統計量です（連続性補正付き）。</li>
-                        <li><strong>p値:</strong> 0.05より小さければ、2つの条件間に「差がある」といえます。</li>
+                        <li><strong>p値:</strong> 2条件の差が0を中心に対称という仮定のもとで、今回以上に極端な順位和が得られる確率です。</li>
                         <li><strong>効果量 r:</strong> 差の大きさを示します（r = |Z| / &radic;n）。</li>
                     </ul>
                 </div>
@@ -854,10 +857,10 @@ export function render(container, currentData, characteristics) {
                         <strong><i class="fas fa-check-circle"></i> 実装ロジックの検証</strong>
                         <p>ウィルコクソンの符号付順位検定 (Wilcoxon Signed-Rank Test) を使用しています。</p>
                         <ul>
-                            <li><strong>差の計算:</strong> \\( d_i = x_i - y_i \\)（差がゼロのペアは除外）</li>
+                            <li><strong>差の計算:</strong> \\( d_i = x_i - y_i \\)（順位付けの際に差がゼロのペアを除外）</li>
                             <li><strong>順位付け:</strong> \\( |d_i| \\) に対して昇順に順位を付与（同順位は平均ランク）</li>
                             <li><strong>T統計量:</strong> \\( T = \\min(T^+, T^-) \\) ここで \\( T^+ = \\sum \\text{(正の差の順位)} \\), \\( T^- = \\sum \\text{(負の差の順位)} \\)</li>
-                            <li><strong>正規近似 (Z):</strong> \\( Z = \\frac{|T - \\mu_T| - 0.5}{\\sigma_T} \\)（連続性補正付き）</li>
+                            <li><strong>正規近似 (Z):</strong> \\( Z = \\frac{\\max(0, |T - \\mu_T| - 0.5)}{\\sigma_T} \\)（連続性補正付き）</li>
                             <li><strong>期待値と分散:</strong> \\( \\mu_T = \\frac{n(n+1)}{4} \\), \\( \\sigma^2_T = \\frac{n(n+1)(2n+1)}{24} - \\frac{\\sum(t^3-t)}{48} \\)</li>
                             <li><strong>効果量 (r):</strong> \\( r = \\frac{|Z|}{\\sqrt{n}} \\)</li>
                             <li><strong>事後検定 (3群以上):</strong> 全ペアワイズWilcoxon符号付順位検定 + Holm補正</li>

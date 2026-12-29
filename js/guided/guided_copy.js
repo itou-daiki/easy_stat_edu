@@ -27,8 +27,8 @@ export function getPurposes() {
         {
             key: 'compare',
             diagram: 'two',
-            title: pick('平均値を比較する', 'Compare averages'),
-            description: pick('授業の前後で平均点は変わった？', 'Did the average score change after the lesson?')
+            title: pick('平均値を比較する・順位で比べる', 'Compare averages or ranks'),
+            description: pick('平均点や、満足度の順位に違いがある？', 'Compare mean scores or satisfaction ranks.')
         },
         {
             key: 'relation',
@@ -105,7 +105,7 @@ export function getDesignExplanation() {
         tips: [
             pick('同じ人が、比べたい値を2つ以上もっている → 対応あり', 'The same person has two or more values to compare → paired'),
             pick('「クラス」「性別」など、グループを表す列で人を分けて比べる → 対応なし', 'People are split by a group column such as class or gender → independent'),
-            pick('2つのグループの人数がちがう → ほぼ確実に対応なし', 'The groups have different numbers of people → almost certainly independent')
+            pick('欠席で回答数が違っても、同じ人の前後を照合できれば対応あり。片方が空欄でも行を詰めません。', 'Even with absences, match each person across columns. Leave blanks in place.')
         ]
     };
 }
@@ -119,8 +119,8 @@ export function getTermExplanations(purpose) {
     };
     const normalityTest = {
         term: pick('正規性の検定', 'Normality test'),
-        text: pick('データが正規分布とみなせるかを確かめる検定です。ここでは Shapiro-Wilk 検定を使い、p が .05 未満なら「正規分布とはいえない」と判断して、順位を使う方法（ノンパラメトリック検定）を選びます。',
-            'Checks whether data can be treated as normal. Here the Shapiro-Wilk test is used; if p < .05 the data are treated as not normal and a rank-based (non-parametric) method is chosen.')
+        text: pick('Shapiro-Wilk 検定で正規分布からのずれを調べます。p が .05 未満なら順位を使う方法を案内します。少人数ではずれを見つけにくいため、図も確かめましょう。',
+            'Shapiro-Wilk checks for departures from normality. We suggest ranks for p < .05. Small samples can hide departures, so inspect the graph too.')
     };
     const expected = {
         term: pick('期待度数', 'Expected count'),
@@ -155,57 +155,57 @@ export function getMethodCopy(methodKey) {
         welch_t: {
             name: pick('対応のないt検定（Welch）', "Independent t-test (Welch)"),
             reason: pick(
-                'どちらのグループも「正規分布とみなせる」ので、平均値そのものを比べる「t検定」を使います。Welchの方法は2つのグループの散らばりが違っていても使えます。',
-                'Both groups look normally distributed, so a t-test compares the means directly. Welch\'s version works even if the spreads differ.'
+                '2群の平均値を比べます。点数の散らばりが群によって違っても使えるWelchの方法です。',
+                'Welch’s test compares two means and allows different group variances.'
             )
         },
         mann_whitney: {
             name: pick('マン・ホイットニーのU検定', 'Mann-Whitney U test'),
             reason: pick(
-                '「正規分布とはいえない」グループがあるので、平均値ではなく順位で比べる「マン・ホイットニーのU検定」を使います。偏りや外れ値に強い方法です。',
-                'At least one group is not normally distributed, so the Mann-Whitney U test compares ranks instead of means. It is robust to skew and outliers.'
+                '2群の値を一緒に小さい順に並べ、どちらの群に高い順位が多いかを調べます。平均値の差を検定する方法ではありません。',
+                'Pool the two groups and compare their ranks. This tests distributions, not a difference in means.'
             )
         },
         anova: {
             name: pick('一要因分散分析（ANOVA）', 'One-way ANOVA'),
             reason: pick(
-                '3つ以上のグループがあり、どのグループも「正規分布とみなせる」ので、「一要因分散分析」を使います。差があった場合は、どのグループ同士が違うかを多重比較で確かめます。',
-                'There are three or more groups and all look normally distributed, so one-way ANOVA is used. If significant, post-hoc tests show which groups differ.'
+                '3群以上の平均値を比べます。散らばりの違いと、どの群どうしに差があるかも確認しましょう。',
+                'Compare means across three or more groups. Inspect spreads and pairwise comparisons.'
             )
         },
         kruskal: {
             name: pick('クラスカル・ウォリス検定', 'Kruskal-Wallis test'),
             reason: pick(
-                '3つ以上のグループがあり、「正規分布とはいえない」グループがあるので、順位で比べる「クラスカル・ウォリス検定」を使います。',
-                'There are three or more groups and at least one is not normally distributed, so the rank-based Kruskal-Wallis test is used.'
+                '3群以上の値を一緒に並べ、順位の分布を比べます。',
+                'Pool three or more groups and compare their rank distributions.'
             )
         },
         paired_t: {
             name: pick('対応のあるt検定', 'Paired t-test'),
             reason: pick(
-                '同じ人の2回の測定の「差」が正規分布とみなせるので、「対応のあるt検定」を使います。',
-                'The differences between the two measurements look normally distributed, so the paired t-test is used.'
+                '同じ行の2つの値を引き、一人ひとりの差の平均が0と違うかを調べます。',
+                'Test whether the mean of the within-person differences differs from zero.'
             )
         },
         wilcoxon: {
             name: pick('ウィルコクソンの符号付順位検定', 'Wilcoxon signed-rank test'),
             reason: pick(
-                '同じ人の2回の測定の「差」が正規分布とはいえないので、順位で比べる「ウィルコクソンの符号付順位検定」を使います。',
-                'The differences are not normally distributed, so the rank-based Wilcoxon signed-rank test is used.'
+                '一人ひとりの差の向きと大きさの順位を使います。差の分布が左右対称かも確かめましょう。',
+                'Rank the absolute differences and use their signs. Check symmetry of the differences.'
             )
         },
         rm_anova: {
             name: pick('一要因分散分析（対応あり・反復測定）', 'Repeated-measures ANOVA'),
             reason: pick(
-                '同じ人を3回以上測っていて、どの回も「正規分布とみなせる」ので、「対応のある分散分析」を使います。',
-                'The same people were measured three or more times and every measurement looks normal, so repeated-measures ANOVA is used.'
+                '全ての回に値がある人に絞り、3回以上の平均値を比べます。',
+                'Compare means across three or more occasions using complete rows.'
             )
         },
         wilcoxon_multi: {
             name: pick('ウィルコクソンの符号付順位検定（多重比較・Holm補正）', 'Wilcoxon signed-rank tests (Holm-corrected)'),
             reason: pick(
-                '同じ人を3回以上測っていて、「正規分布とはいえない」回があるので、2回ずつ順位で比べるウィルコクソン検定を行い、Holm法で補正します。',
-                'Some measurements are not normally distributed, so each pair of measurements is compared with the Wilcoxon test and corrected with Holm\'s method.'
+                '2回ずつ、両方に値のある行で差の向きと大きさの順位を比べます。複数回の検定にはHolm補正を使います。',
+                'Compare signed ranks on complete pairs for each comparison and adjust with Holm’s method.'
             )
         },
         pearson: {
@@ -309,15 +309,27 @@ export function getErrorMessage(code) {
  * 「選び方の表」：実行前に、どんな条件でどの手法になるかを示す
  * @returns {{check: string, headers: string[], rows: string[][]}|null}
  */
-export function getSelectionGuide(purpose, design) {
+export function getSelectionGuide(purpose, design, scale) {
     const normalHeaders = [
         '',
-        pick('正規分布とみなせる', 'Looks normal'),
-        pick('正規分布とはいえない', 'Not normal')
+        pick('ずれを検出せず', 'No departure detected'),
+        pick('ずれあり・少数等で判定不可', 'Departure or too few values')
     ];
     const normalityCheck = pick('正規性の検定（Shapiro-Wilk検定）', 'Normality test (Shapiro-Wilk)');
     const name = key => getMethodCopy(key).name;
 
+    if (purpose === 'compare' && scale === 'ordinal') {
+        if (design === 'paired') return {
+            check: pick('同じ質問の前後を選び、数字の向きがそろっているか確認します。', 'Choose the same item twice with the same coding direction.'),
+            headers: ['', pick('見るところ', 'Read')],
+            rows: [[pick('同じ人の2回', 'Paired'), pick('上がった・同じ・下がった件数', 'Counts up, same, down')]]
+        };
+        return {
+            check: pick('段階の間隔が等しいとは仮定せず、順序を使います。', 'Use order without assuming equally spaced categories.'),
+            headers: ['', pick('順位で比べる', 'Compare ranks')],
+            rows: [[pick('2グループ', '2 groups'), name('mann_whitney')], [pick('3グループ以上', '3+ groups'), name('kruskal')]]
+        };
+    }
     if (purpose === 'compare' && design === 'independent') {
         return {
             check: pick(`グループごとに${normalityCheck}を行います`, `${normalityCheck} for each group`),

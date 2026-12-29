@@ -207,10 +207,10 @@ function renderNormalityRows(checks) {
                 }[result.reason];
             } else if (result.p < ALPHA) {
                 status = 'fail';
-                verdict = pick('正規分布とはいえない', 'Not normal');
+                verdict = pick('ずれを検出', 'Departure detected');
             } else {
                 status = 'pass';
-                verdict = pick('正規分布とみなせる', 'Looks normal');
+                verdict = pick('ずれを検出せず', 'No departure detected');
             }
             return `
                 <tr>
@@ -231,8 +231,8 @@ function renderNormalitySection(checks) {
         <section class="guided-check">
             <h4>${pick('正規性の検定（Shapiro-Wilk検定）', 'Normality test (Shapiro-Wilk)')}</h4>
             <p class="guided-check-lead">${pick(
-                'データが「正規分布（左右対称の山型）」とみなせるかを確かめます。p が .05 以上なら「正規分布とみなせる」と判断します。',
-                'Checks whether the data look like a normal (bell-shaped) distribution. If p is .05 or more, we treat it as normal.'
+                '正規分布からのずれを調べます。p が .05 以上でも正規分布だと証明されたわけではありません。',
+                'Checks for departures from normality. A p-value of .05 or more does not prove normality.'
             )}</p>
             <div class="guided-table-wrap">
                 <table class="guided-check-table">
@@ -304,6 +304,10 @@ function checkLabel(check) {
 
 /** 前提の確認の結果を1〜2文にまとめる */
 function summarizeChecks(guided) {
+    if (guided.context?.scale === 'ordinal') {
+        return pick('選んだ尺度は順序のみです。', 'You chose ordered categories. ') +
+            guided.checks.map(check => `${escapeHtml(check.label)} (n = ${check.n})`).join('、');
+    }
     const pairs = guided.checks.filter(check => check.kind === 'correlation');
     if (pairs.length) {
         const counts = pairs.map(pair => pair.n);
@@ -322,28 +326,24 @@ function summarizeChecks(guided) {
         );
     }
     if (!normality.length) return '';
-    const failed = normality.filter(check => !check.result.ok ? check.result.reason !== 'too_many' : check.result.p < ALPHA);
     const prefix = pick('正規性の検定（Shapiro-Wilk）：', 'Shapiro-Wilk: ');
-    if (!failed.length) {
-        const labels = normality.map(check => escapeHtml(checkLabel(check)));
-        const subject = labels.length === 1
-            ? pick(`${labels[0]}は`, `${labels[0]} looks`)
-            : labels.length === 2
-                ? pick(`${labels[0]}と${labels[1]}のどちらも`, `both ${labels[0]} and ${labels[1]} look`)
-                : pick(`${labels.join('、')}のすべてで`, `all of ${labels.join(', ')} look`);
-        return prefix + pick(`${subject}正規分布とみなせる（p ≥ .05）`, `${subject} normal (p ≥ .05)`);
-    }
-    const detail = failed.map(check => {
+    const detail = normality.map(check => {
         const label = escapeHtml(checkLabel(check));
-        if (!check.result.ok) {
-            return check.result.reason === 'too_few'
-                ? pick(`${label}は人数が少なく確認できない`, `${label}: too few to test`)
-                : pick(`${label}は全員同じ値`, `${label}: all values equal`);
+        const { result } = check;
+        if (!result.ok) {
+            const why = {
+                too_few: pick('少数のため判定不可', 'too few to test'),
+                constant: pick('全て同じ値で判定不可', 'all values equal'),
+                too_many: pick('件数が多く検定対象外', 'outside test range')
+            }[result.reason];
+            return `${label} (n = ${result.n}) ${why}`;
         }
-        const pText = check.result.p < 0.001 ? 'p &lt; .001' : `p = ${formatP(check.result.p)}`;
-        return `${label}（${pText}）`;
-    }).join(pick('、', ', '));
-    return prefix + pick(`正規分布とはいえないものがある → ${detail}`, `not normal → ${detail}`);
+        const status = result.p < ALPHA
+            ? pick('ずれを検出', 'departure detected')
+            : pick('ずれを検出せず', 'no departure detected');
+        return `${label} (n = ${result.n}) ${status}`;
+    });
+    return prefix + detail.join(pick('、', ', '));
 }
 
 function renderNotes(guided) {
@@ -352,8 +352,8 @@ function renderNotes(guided) {
     const smallN = normalityChecks.some(check => check.result.n < 10);
     const largeN = normalityChecks.length > 0 && normalityChecks.every(check => check.result.n >= 30);
     if (guided.methodKey === 'regression' && guided.normal === false) {
-        notes.push(pick('予測のずれ（残差）が正規分布とはいえません。p値の解釈は慎重に行いましょう。',
-            'Residuals are not normally distributed, so interpret p-values with care.'));
+        notes.push(pick('予測のずれ（残差）の分布を図でも確認し、p値は慎重に読みましょう。',
+            'Check the residual plot and interpret p-values with care.'));
     }
     if (smallN && guided.methodKey !== 'regression') {
         notes.push(pick('人数が少ない（10未満）と、正規性の検定では「正規分布ではない」ことを見つけにくくなります。グラフでも分布の形を確かめましょう。',
@@ -407,7 +407,7 @@ function renderOtherGroups(guided) {
 export function renderDecisionPanel(container, guided, onAlternative, onOtherGroup) {
     container.querySelector('.guided-decision')?.remove();
     const method = getMethodCopy(guided.methodKey);
-    const alternativeKey = ALTERNATIVE_METHOD[guided.methodKey];
+    const alternativeKey = guided.context?.scale === 'ordinal' ? null : ALTERNATIVE_METHOD[guided.methodKey];
     const alternative = alternativeKey ? getMethodCopy(alternativeKey) : null;
     const original = guided.isAlternative ? getMethodCopy(guided.originalMethodKey) : null;
 
@@ -421,8 +421,8 @@ export function renderDecisionPanel(container, guided, onAlternative, onOtherGro
         ? pick(`比較のため「${method.name}」で分析しました`, `Analyzed with ${method.name} for comparison`)
         : pick(`この分析では「${method.name}」を使いました`, `This analysis used ${method.name}`);
     const methodText = guided.isAlternative
-        ? pick(`最初に使った手法は「${original.name}」です。2つの結論が同じかどうか見比べてみましょう。`,
-            `The original method was ${original.name}. Check whether both conclusions agree.`)
+        ? pick(`最初の手法は「${original.name}」です。${method.reason}`,
+            `The original method was ${original.name}. ${method.reason}`)
         : method.reason;
     const checkSummary = summarizeChecks(guided);
 
@@ -439,7 +439,7 @@ export function renderDecisionPanel(container, guided, onAlternative, onOtherGro
             ${(guided.runMessages || []).map(message => `<p>${escapeHtml(message)}</p>`).join('')}
         </div>` : ''}
         ${renderNotes(guided)}
-        <details class="guided-decision-details">
+        <details class="guided-decision-details" ${guided.context?.scale === 'ordinal' ? 'hidden' : ''}>
             <summary>${pick('前提の確認の詳しい結果', 'Detailed assumption checks')}</summary>
             <div class="guided-decision-body">
                 ${guided.checks.filter(check => check.kind === 'correlation')
