@@ -1,4 +1,4 @@
-import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors } from '../utils.js';
+import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors, wrapChartText } from '../utils.js';
 
 
 
@@ -490,6 +490,17 @@ function plotScatterMatrix(variables, currentData, matrixData) {
     const width = Math.max(700, 280 * n);
     const height = Math.max(700, 280 * n);
 
+    // The labels are paper annotations, so Plotly does not reserve space for them.
+    // Keep units on a separate line and limit the gutter on narrow screens.
+    const labelFont = { size: 12, weight: 'bold' };
+    const tickSpace = 34;
+    const maxLabelWidth = 84;
+    const rowLabels = variables.map(name =>
+        wrapChartText(name.replace(/(.)(（[^（）]+）|\([^()]+\))$/u, '$1<br>$2'), maxLabelWidth, labelFont)
+    );
+    const lines = rowLabels.flatMap(label => label.split('<br>'));
+    const labelWidth = Math.min(maxLabelWidth, Math.max(36, ...lines.map(line => line.length * labelFont.size)));
+
     // 散布図行列は動的に xaxis1〜xaxisN*N を生成するため、
     // getAcademicLayout() のベース xaxis/yaxis を除外し、font等のみ適用
     const baseLayout = getAcademicLayout({
@@ -498,7 +509,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
         width: width,
         showlegend: false,
         // 最下行の横軸ラベルと変数名の両方を表示するため下余白を確保
-        margin: { l: 80, r: 20, t: 40, b: 120 },
+        margin: { l: tickSpace + labelWidth + 14, r: 20, t: 40, b: 120 },
         annotations: []
     });
     // ベースの xaxis/yaxis を削除（個別セルの軸設定と干渉するため）
@@ -540,7 +551,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                 showgrid: false,
                 zeroline: false,
                 showticklabels: showXTicks,
-                tickfont: { size: 9, color: '#555' },
+                tickfont: { size: 11, color: '#404040' },
                 nticks: 5,
                 ticks: showXTicks ? 'outside' : '',
                 side: 'bottom',
@@ -553,7 +564,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
                 showgrid: false,
                 zeroline: false,
                 showticklabels: showYTicks,
-                tickfont: { size: 9, color: '#555' },
+                tickfont: { size: 11, color: '#404040' },
                 nticks: 5,
                 ticks: showYTicks ? 'outside' : '',
                 side: 'left',
@@ -655,13 +666,13 @@ function plotScatterMatrix(variables, currentData, matrixData) {
 
         // Y-axis Label (Left)
         layout.annotations.push({
-            text: variables[k],
+            text: rowLabels[k],
             xref: 'paper', yref: 'paper',
-            x: 0, xshift: -34, y: yCenter,
+            x: 0, xshift: -tickSpace, y: yCenter,
             _annotationType: 'matrixY',
             xanchor: 'right', yanchor: 'middle',
             showarrow: false,
-            font: { size: 12, weight: 'bold' }
+            font: labelFont
         });
     }
 

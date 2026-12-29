@@ -77,3 +77,38 @@ test.describe('Scatter Matrix Label Verification', () => {
         }
     });
 });
+
+for (const width of [390, 1280]) {
+    test(`散布図行列の行名と単位を図の内側に保つ（${width}px）`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 850 });
+        await page.goto('/');
+        const variables = ['降水量（mm）', '傘の貸出本数'];
+        const rows = Array.from({ length: 24 }, (_, i) => [i, i + i % 3].join(','));
+        await page.locator('#main-data-file').setInputFiles({
+            name: 'survey.csv', mimeType: 'text/csv',
+            buffer: Buffer.from([variables.join(','), ...rows].join('\n'))
+        });
+        await page.locator('#dataframe-container table').waitFor({ state: 'attached' });
+        await page.locator('.feature-card[data-analysis="correlation"]').click();
+        const selector = page.locator('#correlation-vars-container');
+        for (const name of variables) {
+            if (!await selector.locator('.multiselect-dropdown').isVisible()) {
+                await selector.locator('.multiselect-input').click();
+            }
+            await selector.locator('.multiselect-option').filter({ hasText: name }).first().click();
+        }
+        await page.keyboard.press('Escape');
+        await page.locator('#run-correlation-btn').click();
+        const plot = page.locator('#scatter-matrix');
+        await plot.locator('.annotation-text').first().waitFor();
+        await expect.poll(() => plot.evaluate((chart, names) => {
+            const box = chart.getBoundingClientRect();
+            const labels = Array.from(chart.querySelectorAll('.annotation-text'));
+            return names.map(name => labels.filter(label => {
+                const bounds = label.getBoundingClientRect();
+                return label.textContent === name && bounds.left >= box.left &&
+                    bounds.right <= box.right && bounds.width > 0;
+            }).length);
+        }, variables)).toEqual([2, 2]); // 縦横の両方に各変数名がある
+    });
+}

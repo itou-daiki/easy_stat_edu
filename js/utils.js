@@ -3141,10 +3141,13 @@ function resizePlotlyTarget(plot) {
 let titleMeasureContext;
 
 function wrapVisualizationTitle(text, figureWidth, font = {}) {
+    return wrapChartText(text, Math.max(80, figureWidth - 44), font);
+}
+
+export function wrapChartText(text, available, font = {}) {
     const ctx = titleMeasureContext ??= document.createElement('canvas').getContext('2d');
     const size = Number(font.size) || 16;
     ctx.font = `bold ${size}px ${font.family || CHART_FONT_FAMILY}`;
-    const available = Math.max(80, figureWidth - 44);
     const lines = [];
     for (const source of String(text ?? '').replace(/<br\s*\/?>/gi, '\n').split('\n')) {
         let line = '';
