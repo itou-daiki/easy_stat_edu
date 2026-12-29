@@ -1,3 +1,4 @@
+import { bindContingencyInputs, denominatorInfo, excludedRowsHtml } from './contingency_view.js';
 /**
  * @fileoverview フィッシャーの正確確率検定 (Fisher's Exact Test)
  * @module fisher_exact
@@ -6,7 +7,7 @@
  *              R×C分割表: 全観測確率の正確計算（中小規模テーブル対応）
  */
 
-import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, contingencyHeatmap, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
+import { bilingualHtml, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, contingencyHeatmap, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
 
 // ==========================================
 // 数学ユーティリティ
@@ -320,9 +321,8 @@ function hypergeometricSample(n, K, N) {
 /**
  * フィッシャーの正確確率検定を実行
  */
-function runFisherExact(currentData) {
-    const rowVar = document.getElementById('row-var').value;
-    const colVar = document.getElementById('col-var').value;
+function runFisherExact(cases) {
+    const { rowVar, colVar } = cases;
 
     if (!rowVar || !colVar) {
         alert('行変数と列変数を選択してください');
@@ -333,6 +333,7 @@ function runFisherExact(currentData) {
         return;
     }
 
+    const table = buildContingencyTable(cases.validRows, rowVar, colVar);
     const {
         rowKeys,
         colKeys,
@@ -340,11 +341,11 @@ function runFisherExact(currentData) {
         rowTotals,
         colTotals,
         expected,
-        total,
-        excludedRows
-    } = buildContingencyTable(currentData, rowVar, colVar);
+        total
+    } = table;
 
     if (rowKeys.length < 2 || colKeys.length < 2) {
+        document.querySelector('.contingency-options').insertAdjacentHTML('beforeend', excludedRowsHtml(cases));
         alert('フィッシャー検定には、両方の変数で2つ以上の有効なカテゴリが必要です。欠損値とカテゴリを確認してください。');
         return;
     }
@@ -393,14 +394,14 @@ function runFisherExact(currentData) {
     const smallExpRate = (smallExpCount / cellsCount) * 100;
 
     // 結果表示
-    displayResults(fisherResult, is2x2, chiSquare, df, cramersV, rowKeys, colKeys, observed, expected, adjResiduals, residualPValues, rowVar, colVar, total, smallExpRate, rowTotals, excludedRows);
+    displayResults(fisherResult, is2x2, chiSquare, df, cramersV, rowKeys, colKeys, observed, expected, adjResiduals, residualPValues, rowVar, colVar, total, smallExpRate, rowTotals, denominatorInfo(cases, table));
 }
 
 // ==========================================
 // 結果表示
 // ==========================================
 
-function displayResults(fisherResult, is2x2, chiSquare, df, cramersV, rowKeys, colKeys, observed, expected, adjResiduals, residualPValues, rowVar, colVar, total, smallExpRate, rowTotals, excludedRows) {
+function displayResults(fisherResult, is2x2, chiSquare, df, cramersV, rowKeys, colKeys, observed, expected, adjResiduals, residualPValues, rowVar, colVar, total, smallExpRate, rowTotals, denominatorHtml) {
     const container = document.getElementById('fisher-results');
 
     const pValue = is2x2 ? fisherResult.p_twotail : fisherResult.p_value;
@@ -418,12 +419,6 @@ function displayResults(fisherResult, is2x2, chiSquare, df, cramersV, rowKeys, c
             <div style="background-color: #f0fdf4; border: 1px solid #86efac; padding: 1rem; border-radius: 8px; margin-bottom: 2rem; color: #166534;">
                 <strong><i class="fas fa-check-circle"></i> 期待度数が5未満のセルが ${smallExpRate.toFixed(1)}% あります。</strong><br>
                 カイ二乗近似が不正確な可能性があるため、この分析では${probabilityDescription}によるp値を参照してください。
-            </div>`;
-    }
-    if (excludedRows > 0) {
-        warningHtml += `
-            <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; padding: 0.8rem 1rem; border-radius: 8px; margin-bottom: 1rem; color: #1e3a8a;">
-                2変数のどちらかが欠損している ${excludedRows} 行を除外し、有効ケースで分析しました。
             </div>`;
     }
 
@@ -460,7 +455,7 @@ function displayResults(fisherResult, is2x2, chiSquare, df, cramersV, rowKeys, c
         `;
     }
 
-    let html = warningHtml + `
+    let html = denominatorHtml + warningHtml + `
         <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
             <h4 style="color: #1e90ff; margin-bottom: 1rem; font-weight: bold;">
                 <i class="fas fa-clipboard-check"></i> フィッシャーの正確確率検定の結果
@@ -621,7 +616,7 @@ function generateInterpretation(pValue, cramersV, rowVar, colVar, is2x2, fisherR
             text += ' 1に近い値ですが、この結果だけで「同じオッズ」とは決められません。';
         } else if (or > 1) {
             text += ` 第1行のオッズは第2行の約${or.toFixed(2)}倍です。`;
-        } else {
+        } else if (or > 0) {
             text += ` 第1行のオッズは第2行より低く、逆比では約${(1 / or).toFixed(2)}倍です。`;
         }
     }
@@ -668,7 +663,7 @@ function plotHeatmap(observed, colKeys, rowKeys, rowVar, colVar) {
 // メインのrender関数
 // ==========================================
 
-export function render(container, currentData, characteristics) {
+export function render(container, currentData, characteristics, preset) {
     const { categoricalColumns } = characteristics;
 
     container.innerHTML = `
@@ -738,6 +733,7 @@ export function render(container, currentData, characteristics) {
                     <div id="row-var-container" style="padding: 1rem; background: #fafbfc; border-radius: 8px;"></div>
                     <div id="col-var-container" style="padding: 1rem; background: #fafbfc; border-radius: 8px;"></div>
                 </div>
+                <div class="contingency-options"></div>
                 <div id="run-fisher-btn-container"></div>
             </div>
 
@@ -753,13 +749,14 @@ export function render(container, currentData, characteristics) {
     renderDataOverview('#fisher-data-overview', currentData, characteristics, { initiallyCollapsed: true });
 
     createVariableSelector('row-var-container', categoricalColumns, 'row-var', {
-        label: '<i class="fas fa-bars"></i> 行変数 (Group 1):',
+        label: '<i class="fas fa-bars"></i> ' + bilingualHtml('行変数（分母にするグループ）', 'Rows (groups for the denominator)'),
         multiple: false
     });
     createVariableSelector('col-var-container', categoricalColumns, 'col-var', {
-        label: '<i class="fas fa-columns"></i> 列変数 (Group 2):',
+        label: '<i class="fas fa-columns"></i> ' + bilingualHtml('列変数（割合を調べる項目）', 'Columns (answers to compare)'),
         multiple: false
     });
 
-    createAnalysisButton('run-fisher-btn-container', '検定を実行', () => runFisherExact(currentData), { id: 'run-fisher-btn' });
+    const readCases = bindContingencyInputs(container, currentData, '', preset);
+    createAnalysisButton('run-fisher-btn-container', '検定を実行', () => runFisherExact(readCases()), { id: 'run-fisher-btn' });
 }

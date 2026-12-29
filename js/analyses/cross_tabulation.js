@@ -1,8 +1,9 @@
+import { bindContingencyInputs, denominatorInfo, excludedRowsHtml } from './contingency_view.js';
 // ==========================================
 // クロス集計 (Cross Tabulation)
 // ==========================================
 import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, getAcademicLayout, buildContingencyTable, contingencyHeatmap, escapeHtml } from '../utils.js';
-import { translateText } from '../i18n.js';
+import { bilingualHtml, translateText } from '../i18n.js';
 
 // ==========================================
 // Core Calculation
@@ -10,33 +11,50 @@ import { translateText } from '../i18n.js';
 
 const modeLabels = { count: '度数', 'row-pct': '行%', 'col-pct': '列%', 'total-pct': '全体%' };
 
-function crossDisplay(table, mode) {
-    const { observed, rowKeys, colKeys, rowTotals, colTotals, total, rowVar, colVar } = table;
-    const value = (n, row, col) => {
-        if (mode === 'count') return n;
-        const base = mode === 'row-pct' ? row : mode === 'col-pct' ? col : total;
-        return base ? 100 * n / base : 0;
-    };
-    const format = n => mode === 'count' ? String(n) : n.toFixed(1) + '%';
-    const z = observed.map((row, i) => row.map((n, j) => value(n, rowTotals[i], colTotals[j])));
-    const sum = translateText('合計');
-    const label = translateText(modeLabels[mode]);
-    const rows = [
-        [`${rowVar} ＼ ${colVar} (${label})`, ...colKeys, sum],
-        ...z.map((row, i) => [rowKeys[i], ...row.map(format), format(value(rowTotals[i], rowTotals[i], total))]),
-        [sum, ...colTotals.map(n => format(value(n, total, n))), format(value(total, total, total))]
-    ];
-    return { rows, z, label };
+function modeTitle(mode, rowVar, colVar) {
+    if (mode === 'row-pct' || mode === 'col-pct') {
+        const row = mode === 'row-pct';
+        const name = escapeHtml(row ? rowVar : colVar);
+        return bilingualHtml(`${name}ごと（${modeLabels[mode]}）`, `By ${name} (${row ? 'row' : 'column'} %)`);
+    }
+    return translateText(modeLabels[mode]);
 }
 
-function renderTable({ rows, z }) {
+function crossDisplay(table, mode) {
+    const { observed, rowKeys, colKeys, rowTotals, colTotals, total, rowVar, colVar } = table;
+    // Marginal percentages use the same rule as interior cells. For example,
+    // the bottom row of a row-% table has all valid records as its base.
+    const counts = observed.map((row, i) => [...row, rowTotals[i]]);
+    counts.push([...colTotals, total]);
+    const base = (i, j) => mode === 'row-pct' ? rowTotals[i] ?? total
+        : mode === 'col-pct' ? colTotals[j] ?? total : total;
+    const values = mode === 'count' ? counts : counts.map((row, i) =>
+        row.map((n, j) => 100 * n / base(i, j)));
+    const format = n => mode === 'count' ? String(n) : n.toFixed(1) + '%';
+    const z = values.slice(0, -1).map(row => row.slice(0, -1));
+    const sum = translateText('合計');
+    const label = translateText(modeLabels[mode]);
+    const fractions = mode === 'count' ? [] : counts.map((row, i) =>
+        row.map((n, j) => `${n} / ${base(i, j)}`));
+    const columns = colKeys.map((key, j) => mode === 'col-pct' ? `${key} (n=${colTotals[j]})` : key);
+    const groups = rowKeys.map((key, i) => mode === 'row-pct' ? `${key} (n=${rowTotals[i]})` : key);
+    const rows = [
+        [`${rowVar} ＼ ${colVar} (${label} N=${total})`, ...columns, sum],
+        ...values.map((row, i) => [groups[i] ?? sum, ...row.map(format)])
+    ];
+    return { rows, z, label, fractions };
+}
+
+function renderTable({ rows, z, fractions }) {
     const headers = rows[0].map(cell => `<th>${escapeHtml(cell)}</th>`).join('');
     const body = rows.slice(1).map((row, i) => {
         const highest = z[i]?.reduce((max, n) => Math.max(max, n), 0);
         return `<tr>${row.map((cell, j) => {
-            const highlight = highest > 0 && z[i][j - 1] === highest;
+            const highlight = !fractions.length && highest > 0 && z[i][j - 1] === highest;
+            const fraction = fractions[i]?.[j - 1];
+            const detail = fraction ? ` data-fraction="${fraction}" aria-label="${cell} (${fraction})"` : '';
             return j === 0 ? `<th scope="row">${escapeHtml(cell)}</th>`
-                : `<td${highlight ? ' class="row-maximum"' : ''}>${escapeHtml(cell)}</td>`;
+                : `<td${detail}${highlight ? ' class="row-maximum"' : ''}>${escapeHtml(cell)}</td>`;
         }).join('')}</tr>`;
     }).join('');
     return `<div class="table-container" style="overflow-x: auto;">
@@ -58,8 +76,12 @@ function downloadCSV(rows, filename) {
     URL.revokeObjectURL(url);
 }
 
-function plotHeatmap({ rowKeys, colKeys, rowVar, colVar }, { z, label }, mode) {
+function plotHeatmap({ rowKeys, colKeys, rowVar, colVar }, { z, label, fractions }, mode) {
     const trace = contingencyHeatmap(z, rowKeys, colKeys, modeLabels[mode], mode !== 'count');
+    if (fractions.length) {
+        trace.customdata = fractions.slice(0, -1).map(row => row.slice(0, -1));
+        trace.hovertemplate = '%{y} × %{x}<br>%{z:.1f}% (%{customdata})<extra></extra>';
+    }
     const layout = getAcademicLayout({
         title: { text: `${rowVar} × ${colVar} (${label})`, font: { size: 14 } },
         xaxis: { title: colVar, type: 'category' },
@@ -68,16 +90,16 @@ function plotHeatmap({ rowKeys, colKeys, rowVar, colVar }, { z, label }, mode) {
     });
     Plotly.newPlot('crosstab-heatmap', [trace], layout, createPlotlyConfig('クロス集計', [rowVar, colVar, label]));
 }
-function runCrossTabulation(currentData) {
-    const rowVar = document.getElementById('crosstab-row-var').value;
-    const colVar = document.getElementById('crosstab-col-var').value;
+function runCrossTabulation(cases) {
+    const { rowVar, colVar } = cases;
 
     if (!rowVar || !colVar) { alert('行変数と列変数を選択してください'); return; }
     if (rowVar === colVar) { alert('異なる変数を選択してください'); return; }
 
-    const table = buildContingencyTable(currentData, rowVar, colVar);
+    const table = buildContingencyTable(cases.validRows, rowVar, colVar);
     if (table.total === 0 || table.rowKeys.length === 0 || table.colKeys.length === 0) {
-        alert('2変数の両方に値がある行がありません。欠損値を確認してください。');
+        document.querySelector('.contingency-options').insertAdjacentHTML('beforeend', excludedRowsHtml(cases));
+        alert('集計できる行がありません。空欄や無回答を確認してください。');
         return;
     }
     const tableData = { ...table, rowVar, colVar };
@@ -89,40 +111,36 @@ function runCrossTabulation(currentData) {
     const renderAll = () => {
         const display = crossDisplay(tableData, currentMode);
         container.innerHTML = `
-            <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+            <div class="crosstab-output">
                 <h4 style="color: #1e90ff; margin-bottom: 1rem; font-weight: bold;">
                     <i class="fas fa-th"></i> クロス集計表: ${escapeHtml(rowVar)} × ${escapeHtml(colVar)}
                 </h4>
 
                 <div style="margin-bottom: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                    <button id="crosstab-mode-count" class="btn ${currentMode === 'count' ? 'btn-primary' : 'btn-outline'}" style="padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem;">度数</button>
-                    <button id="crosstab-mode-row-pct" class="btn ${currentMode === 'row-pct' ? 'btn-primary' : 'btn-outline'}" style="padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem;">行%</button>
-                    <button id="crosstab-mode-col-pct" class="btn ${currentMode === 'col-pct' ? 'btn-primary' : 'btn-outline'}" style="padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem;">列%</button>
-                    <button id="crosstab-mode-total-pct" class="btn ${currentMode === 'total-pct' ? 'btn-primary' : 'btn-outline'}" style="padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem;">全体%</button>
-                    <button id="crosstab-download-btn" class="btn btn-outline" style="padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; margin-left: auto;">
+                    ${Object.keys(modeLabels).map(mode => `
+                        <button type="button" id="crosstab-mode-${mode}" aria-pressed="${mode === currentMode}"
+                            class="btn ${mode === currentMode ? 'btn-primary' : 'btn-outline-secondary'}">${modeTitle(mode, rowVar, colVar)}</button>`).join('')}
+                    <button id="crosstab-download-btn" class="btn btn-outline-secondary" style="padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; margin-left: auto;">
                         <i class="fas fa-download"></i> CSV
                     </button>
                 </div>
 
+                ${denominatorInfo(cases, table, currentMode)}
                 <div id="crosstab-table-container">
                     ${renderTable(display)}
                 </div>
-
-                <p style="color: #6b7280; margin-top: 0.5rem; font-size: 0.85rem;">
-                    <em>N</em>=${table.total}　行: ${table.rowKeys.length}カテゴリ　列: ${table.colKeys.length}カテゴリ
-                    ${table.excludedRows > 0 ? `　欠損により除外: ${table.excludedRows}行` : ''}
-                </p>
 
                 <div id="crosstab-heatmap" style="margin-top: 1.5rem;"></div>
             </div>
         `;
 
         // Mode buttons
-        const modes = ['count', 'row-pct', 'col-pct', 'total-pct'];
-        modes.forEach(m => {
-            document.getElementById(`crosstab-mode-${m}`).addEventListener('click', () => {
+        Object.keys(modeLabels).forEach(m => {
+            const button = document.getElementById(`crosstab-mode-${m}`);
+            button.addEventListener('click', () => {
                 currentMode = m;
                 renderAll();
+                document.getElementById(`crosstab-mode-${m}`).focus({ preventScroll: true });
             });
         });
 
@@ -143,7 +161,7 @@ function runCrossTabulation(currentData) {
 // Render
 // ==========================================
 
-export function render(container, currentData, characteristics) {
+export function render(container, currentData, characteristics, preset) {
     const { categoricalColumns } = characteristics;
 
     container.innerHTML = `
@@ -169,7 +187,7 @@ export function render(container, currentData, characteristics) {
                         <li><strong>度数:</strong> 各セルの人数（頻度）を表示</li>
                         <li><strong>行%:</strong> 各行内での割合（行合計=100%）</li>
                         <li><strong>列%:</strong> 各列内での割合（列合計=100%）</li>
-                        <li><strong>全体%:</strong> 全データに対する割合（全体=100%）</li>
+                        <li><strong>全体%:</strong> 集計に使った全件に対する割合（全体=100%）</li>
                     </ul>
                 </div>
             </div>
@@ -181,6 +199,7 @@ export function render(container, currentData, characteristics) {
             <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
                 <div id="crosstab-row-container" style="margin-bottom: 1rem; padding: 1rem; background: #fafbfc; border-radius: 8px;"></div>
                 <div id="crosstab-col-container" style="margin-bottom: 1.5rem; padding: 1rem; background: #fafbfc; border-radius: 8px;"></div>
+                <div class="contingency-options"></div>
                 <div id="crosstab-run-container"></div>
             </div>
 
@@ -203,5 +222,6 @@ export function render(container, currentData, characteristics) {
         multiple: false
     });
 
-    createAnalysisButton('crosstab-run-container', '集計を実行', () => runCrossTabulation(currentData), { id: 'run-crosstab-btn' });
+    const readCases = bindContingencyInputs(container, currentData, 'crosstab-', preset);
+    createAnalysisButton('crosstab-run-container', '集計を実行', () => runCrossTabulation(readCases()), { id: 'run-crosstab-btn' });
 }

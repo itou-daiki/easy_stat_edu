@@ -48,13 +48,24 @@
 | [NIST の散布図](https://www.itl.nist.gov/div898/handbook/eda/section3/scatterp.htm) | 点の並びと外れ値を確認する。相関の強さから因果関係を判定しない |
 | [Google の機械学習教材](https://developers.google.com/machine-learning/crash-course/overfitting/dividing-datasets) | 未使用データによる評価を案内する。少数のアンケートを自動分割して分析対象を変えることは避けた |
 
+## 回答者の割合を比べる（2026年12月30日）
+
+「人数・割合の偏りを調べる」では、グループを行、回答を列に置く。クロス集計で行と列を入れ替えたときは、グループ名の付いた列%を選ぶと同じ割合を再現できる。行%と列%で分母は異なる。全体%の分母も、元の行数ではなく両方の値がそろった行数になる。
+
+- 架空の予約票で、東は予約済み3件と予約なし5件、西は予約済み3件と予約なし2件、空欄1件、「無回答」3件。ほかに会場のない2件を加えた。途中の空行は件数に含めない。
+- 変更前は「無回答」も分母に入り、両会場とも3/8になった。回答者に限ると東は3/8（37.5%）、西は3/5（60.0%）。同じ西の予約済み3件でも、予約済みの中での西の割合は3/6（50.0%）、集計した全件に対する割合は3/13（23.1%）。両側の正確確率は SciPy の `fisher_exact([[2,3],[5,3]])` で 0.5921。回答者に見えた差から全員の傾向は決められない。
+- 除外した6件は元の表の16〜21行目。表の見出しと途中の空行を含めて位置を数え、2項目とも空欄の行は1回だけ除く。CSV内の改行を含む回答は表の1行として扱う。完全な空行を除き、選んだ2項目以外に記録がある行は除外理由を追える。
+- この3手法では、空欄のほか、前後の空白を除いた「無回答」「未回答」を既定で除く。回答の有無自体を調べるときは文字の2種類をカテゴリに含められる。0、なし、不明、99などは調査票で意味を確かめる。特別な欠損コードや表に記録のない未回答者を自動判定する機能はない。
+
+参考にしたのは [jamovi の分割表](https://github.com/jamovi/jmv/blob/main/R/conttables.b.R) の割合の基準となる変数名の表示と、[R の proportions](https://stat.ethz.ch/R-manual/R-devel/library/base/html/proportions.html) の行・列・全体の計算方法。操作を増やさず、既存の切り替えに項目名を入れた。[カナダ統計局の調査結果の読み方](https://www.statcan.gc.ca/en/customized-products-services/custom-surveys/questions-to-ask) が示すように、回答者と未回答者の傾向が異なる可能性がある。未回答を「利用なし」と補うことはせず、除外数と比較の限界を示す。
+
 ## 再検証
 
 [READMEの開発手順](../../README.md#開発)に沿って依存関係を準備し、ブラウザ試験はローカルサーバーで実行する。
 
 ```sh
-node --test tests/verification/rank_permutation.test.mjs
-npx playwright test tests/survey_comparison.spec.ts --workers=1
+node --test tests/verification/rank_permutation.test.mjs tests/verification/contingency_rows.test.mjs
+npx playwright test tests/survey_comparison.spec.ts tests/crosstab_denominators.spec.ts --workers=1
 ```
 
 単体試験では独立に部分集合を列挙し、同順位、ラベルの逆転、30件と31件の境界を確認する。数値は別途 SciPy 1.17.1 の `ttest_rel`、`pearsonr`、`linregress`、`kruskal`、`mannwhitneyu`、`wilcoxon` で照合した。後二者には、上記の小さい原票で全通りを調べられる `PermutationMethod(n_resamples=100000)` を指定した。操作試験は合成データで行い、学習効果や実際の授業時間は測定していない。

@@ -1,3 +1,5 @@
+import { selectCases } from '../utils/contingency_rows.js';
+import { excludedRowsHtml, nonresponseOption } from '../analyses/contingency_view.js';
 import { symbol } from '../method_diagrams.js';
 /**
  * 初学者モード（おまかせ分析）
@@ -37,6 +39,7 @@ const state = {
     y: '',
     rowVar: '',
     colVar: '',
+    includedPair: null,
     error: '',
     aiStatus: ''
 };
@@ -282,8 +285,8 @@ function variableFields() {
                 pick('3つ以上選ぶと、すべての組み合わせの相関を1つの表（相関行列）で見られます', 'With 3 or more columns you get a table of all pairwise correlations'),
                 numeric, { minimum: 2 });
         case 'proportion':
-            return selectField('rowVar', pick('1つ目のカテゴリの列', 'First category column'), groupOptions(), pick('例：性別', 'e.g. gender'))
-                + selectField('colVar', pick('2つ目のカテゴリの列', 'Second category column'), groupOptions(), pick('例：部活動', 'e.g. club'));
+            return selectField('rowVar', pick('どのグループごとに比べますか（行）', 'Compare groups within this column (rows)'), groupOptions(), pick('例：性別', 'e.g. gender'))
+                + selectField('colVar', pick('割合を調べる項目（列）', 'Compare the percentages of these answers (columns)'), groupOptions(), pick('例：部活動', 'e.g. club'));
         case 'predict':
             return selectField('y', pick('予測したい列（結果）', 'Column to predict (outcome)'), numeric, pick('例：テストの点数', 'e.g. test score'))
                 + multiField('predictors', pick('予測の手がかりにする列（複数可）', 'Predictor columns (choose any number)'),
@@ -457,8 +460,13 @@ function countLabel(n) {
     return pick(`${total}行中${n}行（除外${total - n}行）`, `${n} of ${total} rows (${total - n} excluded)`);
 }
 
+function includeNonresponseForPair() {
+    return Boolean(state.includedPair?.has(state.rowVar) && state.includedPair.has(state.colVar));
+}
+
 function samplePreview() {
     const lines = [];
+    let exclusions = '';
     if (state.purpose === 'compare' && state.design === 'independent' && state.groupVar) {
         for (const column of state.valueVars) {
             const levels = groupLevels(deps.getData(), state.groupVar, column);
@@ -480,9 +488,12 @@ function samplePreview() {
         lines.push(pick('予測に使える関係があっても、原因は決められません。新しいデータでの当たりやすさは別のデータで確かめます。',
             'Prediction does not establish cause. Check accuracy on unseen data.'));
     } else if (state.purpose === 'proportion' && state.rowVar && state.colVar && state.rowVar !== state.colVar) {
-        lines.push(countLabel(completeRows([state.rowVar, state.colVar]).length));
+        const cases = selectCases(deps.getData(), state.rowVar, state.colVar, includeNonresponseForPair());
+        lines.push(countLabel(cases.validRows.length));
+        if (cases.hasLabels) lines.push(nonresponseOption('guided-include-nonresponse', cases.includeNonresponse));
+        if (state.error) exclusions = excludedRowsHtml(cases);
     }
-    return lines.length ? `<div id="guided-sample" role="status">${lines.map(line => `<p>${line}</p>`).join('')}</div>` : '';
+    return lines.length ? `<div id="guided-sample" role="status">${lines.map(line => `<p>${line}</p>`).join('')}${exclusions}</div>` : '';
 }
 
 function showDirections() {
@@ -628,7 +639,10 @@ function decide() {
             return { ...selectCorrelationMulti(data, state.relationVars, state.correlationMethod), context: { vars: [...state.relationVars] } };
         case 'proportion':
             if (!state.rowVar || !state.colVar) return { error: 'need_vars' };
-            return { ...selectCategoricalAssociation(data, state.rowVar, state.colVar), context: { rowVar: state.rowVar, colVar: state.colVar } };
+            const { rowVar, colVar } = state;
+            const includeNonresponse = includeNonresponseForPair();
+            const { validRows } = selectCases(data, rowVar, colVar, includeNonresponse);
+            return { ...selectCategoricalAssociation(validRows, rowVar, colVar), context: { rowVar, colVar, includeNonresponse } };
         case 'predict':
             if (!state.y || !state.predictors.length) return { error: 'need_vars' };
             return { ...selectPredictionMulti(data, state.predictors, state.y), context: { predictors: [...state.predictors], y: state.y } };
@@ -679,7 +693,7 @@ function resetSelectionsFor(purpose) {
     Object.assign(state, {
         purpose,
         design: purpose === state.purpose ? state.design : null,
-        scale: 'quantity', groupVar: '', valueVars: [], pairedVars: [], relationVars: [], correlationMethod: 'pearson', predictors: [], y: '', rowVar: '', colVar: '', error: ''
+        scale: 'quantity', groupVar: '', valueVars: [], pairedVars: [], relationVars: [], correlationMethod: 'pearson', predictors: [], y: '', rowVar: '', colVar: '', includedPair: null, error: ''
     });
 }
 
@@ -851,9 +865,19 @@ function handleChange(event) {
         revealNextQuestion(target);
         return;
     }
+    if (target.id === 'guided-include-nonresponse') {
+        state.includedPair = target.checked ? new Set([state.rowVar, state.colVar]) : null;
+        state.error = '';
+        render();
+        refocus('#guided-include-nonresponse');
+        return;
+    }
     const field = target.dataset.guidedField;
     if (field) {
         state[field] = target.value;
+        if (field === 'rowVar' || field === 'colVar') {
+            if (target.value && !state.includedPair?.has(target.value)) state.includedPair = null;
+        }
         if (field === 'y') state.predictors = state.predictors.filter(name => name !== target.value);
         if (field === 'groupVar') state.valueVars = state.valueVars.filter(name => name !== target.value);
         state.error = '';
@@ -897,6 +921,7 @@ export function refreshGuidedMode() {
         y: keepIf(state.y, numeric),
         rowVar: keepIf(state.rowVar, categorical),
         colVar: keepIf(state.colVar, categorical),
+        includedPair: null,
         error: '',
         aiStatus: ''
     });

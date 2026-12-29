@@ -1,18 +1,18 @@
+import { bindContingencyInputs, denominatorInfo, excludedRowsHtml } from './contingency_view.js';
 /**
  * @fileoverview カイ二乗検定（独立性の検定）
  * @module chi_square
  * @description クロス集計表を用いた変数間の関連性検定
  */
 
-import { renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, contingencyHeatmap, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
+import { bilingualHtml, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, contingencyHeatmap, buildContingencyTable, calculateResidualPValues, formatPValue, getSignificanceSymbol } from '../utils.js';
 
 /**
  * カイ二乗検定を実行
  * @param {Array<Object>} currentData - 分析対象データ
  */
-function runChiSquare(currentData) {
-    const rowVar = document.getElementById('row-var').value;
-    const colVar = document.getElementById('col-var').value;
+function runChiSquare(cases) {
+    const { rowVar, colVar } = cases;
 
     if (!rowVar || !colVar) {
         alert('行変数と列変数を選択してください');
@@ -23,6 +23,7 @@ function runChiSquare(currentData) {
         return;
     }
 
+    const table = buildContingencyTable(cases.validRows, rowVar, colVar);
     const {
         rowKeys,
         colKeys,
@@ -30,11 +31,11 @@ function runChiSquare(currentData) {
         rowTotals,
         colTotals,
         expected,
-        total,
-        excludedRows
-    } = buildContingencyTable(currentData, rowVar, colVar);
+        total
+    } = table;
 
     if (rowKeys.length < 2 || colKeys.length < 2) {
+        document.querySelector('.contingency-options').insertAdjacentHTML('beforeend', excludedRowsHtml(cases));
         alert('カイ二乗検定には、両方の変数で2つ以上の有効なカテゴリが必要です。欠損値とカテゴリを確認してください。');
         return;
     }
@@ -132,7 +133,7 @@ function runChiSquare(currentData) {
         pValue,
         is2x2,
         oddsRatio,
-        excludedRows
+        denominatorInfo(cases, table)
     );
 
     // Generate APA Table (Crosstab with Counts and %)
@@ -163,7 +164,7 @@ function runChiSquare(currentData) {
     }, 0);
 }
 
-function displayChiSquareResult(chi2, df, p, v, rowKeys, colKeys, observed, expected, adjResiduals, residualPValues, rowVar, colVar, smallExpRate, minExpected, pearsonChi, pearsonP, isYatesPrimary, oddsRatio, excludedRows) {
+function displayChiSquareResult(chi2, df, p, v, rowKeys, colKeys, observed, expected, adjResiduals, residualPValues, rowVar, colVar, smallExpRate, minExpected, pearsonChi, pearsonP, isYatesPrimary, oddsRatio, denominatorHtml) {
     const container = document.getElementById('chi-results');
     const omnibusSignificant = p < 0.05;
 
@@ -181,15 +182,9 @@ function displayChiSquareResult(chi2, df, p, v, rowKeys, colKeys, observed, expe
                 2×2表なら「フィッシャーの正確確率検定」を使います。それ以外の表では、カテゴリのまとめ方やデータ数を見直します。
             </div>`;
     }
-    if (excludedRows > 0) {
-        warningHtml += `
-            <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; padding: 0.8rem 1rem; border-radius: 8px; margin-bottom: 1rem; color: #1e3a8a;">
-                2変数のどちらかが欠損している ${excludedRows} 行を除外し、有効ケースで分析しました。
-            </div>`;
-    }
 
     // 1. 記述統計（クロス集計表と残差分析）
-    let html = warningHtml + `
+    let html = denominatorHtml + warningHtml + `
         <div style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 2rem;">
              <h4 style="color: #1e90ff; margin-bottom: 1rem; font-weight: bold;">
                 <i class="fas fa-table"></i> クロス集計表と残差分析
@@ -378,7 +373,7 @@ function plotHeatmap(observed, colKeys, rowKeys, rowVar, colVar) {
     Plotly.newPlot('heatmap-plot', data, layout, createPlotlyConfig('カイ二乗検定_ヒートマップ', [rowVar, colVar]));
 }
 
-export function render(container, currentData, characteristics) {
+export function render(container, currentData, characteristics, preset) {
     const { categoricalColumns } = characteristics;
 
     container.innerHTML = String.raw`
@@ -445,6 +440,7 @@ export function render(container, currentData, characteristics) {
 
 
 
+                <div class="contingency-options"></div>
                 <div id="run-chi-btn-container"></div>
             </div>
 
@@ -463,13 +459,14 @@ export function render(container, currentData, characteristics) {
 
     // Single Selects
     createVariableSelector('row-var-container', categoricalColumns, 'row-var', {
-        label: '<i class="fas fa-bars"></i> 行変数 (Group 1):',
+        label: '<i class="fas fa-bars"></i> ' + bilingualHtml('行変数（分母にするグループ）', 'Rows (groups for the denominator)'),
         multiple: false
     });
     createVariableSelector('col-var-container', categoricalColumns, 'col-var', {
-        label: '<i class="fas fa-columns"></i> 列変数 (Group 2):',
+        label: '<i class="fas fa-columns"></i> ' + bilingualHtml('列変数（割合を調べる項目）', 'Columns (answers to compare)'),
         multiple: false
     });
 
-    createAnalysisButton('run-chi-btn-container', '検定を実行', () => runChiSquare(currentData), { id: 'run-chi-btn' });
+    const readCases = bindContingencyInputs(container, currentData, '', preset);
+    createAnalysisButton('run-chi-btn-container', '検定を実行', () => runChiSquare(readCases()), { id: 'run-chi-btn' });
 }

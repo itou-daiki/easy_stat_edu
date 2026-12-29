@@ -5,6 +5,7 @@ import { symbol } from './method_diagrams.js';
 // ==========================================
 import { clearLoadError, reportLoadError } from './data_feedback.js';
 import { showError, escapeHtml, isMissingCell, toNumericCell, showLoadingMessage, hideLoadingMessage, configureCollapsibleHeader, renderDataPreview, renderSummaryStatistics, installVisualizationEditors, typesetMathIn } from './utils.js';
+import { rememberSourceRow } from './utils/contingency_rows.js';
 import { isIntegerCode, readFirstWorksheet, decodeCsv } from './utils/data_input.js';
 import { loadScriptOnce } from './resource_loader.js';
 import { copyTextToClipboard, openChatGPT } from './chatgpt_handoff.js';
@@ -177,8 +178,8 @@ const ANALYSIS_GUIDANCE = {
     cross_tabulation: {
         purpose: '2つのカテゴリ変数の組み合わせの分布を確認する。',
         focus: ['度数・行パーセント・列パーセント', '偏りが大きいセル', 'サンプルサイズの小さいセル'],
-        cannotConclude: ['クロス集計だけでは、標本変動を考慮した関連の判断はできない。'],
-        nextSteps: ['必要ならカイ二乗検定やFisher正確検定へ進む', '小さいセルを確認する', '割合の母数を明記する']
+        cannotConclude: ['クロス集計だけでは、標本変動を考慮した関連の判断はできない。', '未回答者の状況は分からない。回答者の割合を全員の割合とみなさない。'],
+        nextSteps: ['必要ならカイ二乗検定やFisher正確検定へ進む', '小さいセルを確認する', '割合の分母を明記する']
     },
     correlation: {
         purpose: '数値変数どうしが一緒に増減する傾向を確認する。',
@@ -1782,13 +1783,18 @@ export function parseTabularText(value) {
 function readFirstSheet(source, options) {
     const sheet = readFirstWorksheet(source, options);
     const rows = XLSX.utils.sheet_to_json(sheet, {
-        header: 1, raw: true, defval: null, blankrows: false
+        header: 1, raw: true, defval: null, blankrows: true
     });
-    return parseTableRows(rows);
+    return parseTableRows(rows, sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']).s.r : 0);
 }
 
-function parseTableRows(rows) {
-    const populated = rows.filter(row => row.some(cell => !isMissingCell(cell)));
+function parseTableRows(rows, offset = 0) {
+    const sourceRows = [];
+    const populated = rows.filter((row, index) => {
+        if (!row.some(cell => !isMissingCell(cell))) return false;
+        sourceRows.push(offset + index + 1);
+        return true;
+    });
     if (populated.length < 2) {
         throw new Error('1行目に列名、2行目以降にデータを入力してください。');
     }
@@ -1810,6 +1816,7 @@ function parseTableRows(rows) {
     const data = populated.slice(1).map(row => Object.fromEntries(headers.map((header, i) =>
         [header, isMissingCell(row[i]) ? null : row[i]]
     )));
+    data.forEach((record, i) => rememberSourceRow(record, sourceRows[i + 1]));
     return { data, headers };
 }
 window.parseTabularText = parseTabularText;
@@ -2547,6 +2554,7 @@ function getResultSourceText(root) {
         '[data-visualization-controls]',
         '#kwic-panel',
         '#kwic-content',
+        '.excluded-source-rows',
         '.kwic-overlay'
     ].join(',')).forEach(element => element.remove());
     return normalizeText(clone.textContent || '').slice(0, 40_000);
@@ -2646,6 +2654,10 @@ function refreshResultExplanationExpander(container, analysisType) {
 }
 
 function buildBeginnerResultItems(resultRoot, analysisType) {
+    if (analysisType === 'cross_tabulation') {
+        const points = Array.from(resultRoot.querySelectorAll('.denominator-info p'), el => el.textContent.trim());
+        if (points.length) return points;
+    }
     if (analysisType === 'ttest') {
         const tTestItems = buildTTestBeginnerItems(resultRoot);
         if (tTestItems.length > 0) return tTestItems;
@@ -3343,7 +3355,7 @@ function setupAISupport() {
             // The correlation module refreshes its rationale on each run. Other
             // modules cannot reuse the beginner-mode checks for a new selection.
             if (currentGuided && currentAnalysisType !== 'correlation'
-                && event.target.matches('select, input[type="radio"]')
+                && event.target.matches('select, input[type="radio"], #include-nonresponse')
                 && !event.target.closest('#analysis-results, #results-section')) {
                 const decision = analysisContent.querySelector('.guided-decision');
                 if (decision) {
@@ -5307,6 +5319,7 @@ function extractAnalysisResultText() {
         '#tm-review',
         '#kwic-panel',
         '#kwic-content',
+        '.excluded-source-rows',
         '.kwic-overlay',
         '[id*="data_overview"]',
         '[id*="data-overview"]',

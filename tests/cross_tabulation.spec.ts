@@ -6,7 +6,7 @@ test.describe('Cross Tabulation', () => {
     test.beforeEach(async ({ page }) => {
         page.on('console', (msg: any) => console.log('BROWSER:', msg.text()));
         page.on('dialog', (dialog: any) => dialog.accept());
-        await page.goto('http://127.0.0.1:8081/');
+        await page.goto('/');
         await expect(page.locator('#loading-screen')).toBeHidden({ timeout: 30000 });
 
         const filePath = path.join(__dirname, '../datasets/cross_tab_test.csv');
