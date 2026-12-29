@@ -235,3 +235,19 @@ html:not(:lang(en)) #data-load-error [lang="en"] { display: none; }
     [data-suite] .footer-content { display: grid; grid-template-columns: 48px 1fr; gap: .4rem 1rem; }
     [data-suite] .footer-links { margin: 0; grid-column: 1 / -1; justify-content: start; }
 }
+
+/* Keep the variable attached to its figures when reading across a narrow screen. */
+[data-suite] .summary-coverage {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem;
+    padding: .65rem .9rem; border-inline-start: 4px solid var(--suite-blue);
+    background: var(--suite-tint); color: var(--suite-muted); line-height: 1.6;
+}
+[data-suite] .summary-coverage strong { color: var(--suite-ink); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+[data-suite] .summary-table :is(th, td):first-child {
+    position: sticky; left: 0; z-index: 1; background: white; color: var(--suite-ink);
+    min-width: 5.5rem; max-width: min(30vw, 18rem); overflow-wrap: anywhere; white-space: normal;
+    box-shadow: inset -1px 0 var(--suite-rule);
+}
+[data-suite] .summary-table :is(th, td):nth-child(n+3) { white-space: nowrap; text-align: right; }
+[data-suite] .summary-table td.has-missing { color: #854300; font-weight: 700; background: #fff4dc; }
+[data-suite] .summary-coverage + [tabindex]:focus-visible { outline: 2px solid var(--suite-blue); }

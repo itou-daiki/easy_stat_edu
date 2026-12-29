@@ -248,3 +248,36 @@ test.describe('Manual data input', () => {
         await expect(page.locator(`[data-grid-row="0"][data-grid-column="${before - 1}"]`)).toBeFocused();
     });
 });
+
+test('補足の回答列は先頭と末尾の欠損も元のIDの行に上書きする', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#data-source-paste-tab').press('Enter');
+    const paste = (row, column, text) => page.locator(
+        `[data-grid-cell][data-grid-row="${row}"][data-grid-column="${column}"]`
+    ).evaluate((el, text) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', text);
+        el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    }, text);
+
+    await paste(0, 0, 'ID\t点\n01\t8\n02\t7\n03\t5\n04\t2');
+    await paste(1, 1, '\r\n0\r\n10\r\n\r\n');
+    await page.locator('#load-pasted-data-btn').press('Enter');
+    await expect(page.locator('#dataframe-container tbody td')).toHaveText(['01', '', '02', '0', '03', '10', '04', '']);
+    await expect(page.locator('#summary-stats-container')).toContainText('欠損のある行　2 / 4行');
+    const scores = page.locator('#summary-stats-container tbody tr').last().locator('td');
+    await expect(scores.nth(2)).toHaveText('50.0%');
+    await expect(scores.nth(3)).toHaveText('5.000');
+});
+
+test('1列だけの直接入力で自由記述のカンマを別の列に分割しない', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#data-source-paste-tab').press('Enter');
+    for (const [row, value] of ['感想', 'Yes, I do', 'No, thanks'].entries()) {
+        await page.locator(`[data-grid-cell][data-grid-row="${row}"][data-grid-column="0"]`).click();
+        await page.keyboard.press('F2');
+        await page.keyboard.insertText(value);
+    }
+    await page.locator('#load-pasted-data-btn').press('Enter');
+    await expect(page.locator('#dataframe-container tbody td')).toHaveText(['Yes, I do', 'No, thanks']);
+});

@@ -1483,12 +1483,13 @@ function handleTabularGridBlur(event) {
 }
 
 function parseTabularGridText(value) {
-    const source = trimOuterBlankLines(value);
+    // 列だけを貼るとき、先頭・末尾の空行も既存の回答者に対応する。
+    const source = String(value ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     if (!source) return [];
     if (!source.includes('\t') && !source.includes('\n')) return [[source]];
 
     if (!globalThis.XLSX) {
-        return source.split('\n').map(row => row.split('\t'));
+        return source.replace(/\n$/, '').split('\n').map(row => row.split('\t'));
     }
 
     const readOptions = { type: 'string', raw: true };
@@ -1501,7 +1502,6 @@ function parseTabularGridText(value) {
         defval: '',
         blankrows: true
     });
-    while (rows.length > 0 && !rows[rows.length - 1].some(hasTabularGridValue)) rows.pop();
     return rows.map(row => row.map(normalizeTabularGridCellValue));
 }
 
@@ -1740,21 +1740,6 @@ function handleTabularGridKeydown(event) {
     }
 }
 
-function escapeTabularGridCell(value) {
-    const normalized = normalizeTabularGridCellValue(value);
-    if (!/[\t\n"]/.test(normalized)) return normalized;
-    return `"${normalized.replace(/"/g, '""')}"`;
-}
-
-function serializeTabularGrid() {
-    const matrix = readTabularGridMatrix();
-    const { rowCount, columnCount } = getUsedTabularGridDimensions(matrix);
-    if (rowCount === 0 || columnCount === 0) return '';
-    return matrix.slice(0, rowCount).map(row => (
-        row.slice(0, columnCount).map(escapeTabularGridCell).join('\t')
-    )).join('\n');
-}
-
 function resetTabularGrid() {
     renderTabularGrid([], {
         rowCount: DEFAULT_TABULAR_GRID_ROWS,
@@ -1799,6 +1784,10 @@ function readFirstSheet(source, options) {
     const rows = XLSX.utils.sheet_to_json(sheet, {
         header: 1, raw: true, defval: null, blankrows: false
     });
+    return parseTableRows(rows);
+}
+
+function parseTableRows(rows) {
     const populated = rows.filter(row => row.some(cell => !isMissingCell(cell)));
     if (populated.length < 2) {
         throw new Error('1行目に列名、2行目以降にデータを入力してください。');
@@ -1832,7 +1821,10 @@ function loadPastedTable() {
     let loadedMessage = '';
 
     try {
-        const parsed = parseTabularText(serializeTabularGrid());
+        // 入力済みのセルを再びCSVとして解釈すると、自由記述のカンマが列を分けてしまう。
+        const matrix = readTabularGridMatrix();
+        const { rowCount, columnCount } = getUsedTabularGridDimensions(matrix);
+        const parsed = parseTableRows(matrix.slice(0, rowCount).map(row => row.slice(0, columnCount)));
         processData('表入力データ', parsed.data);
         loadedMessage = `${parsed.data.length.toLocaleString()}行 × ${parsed.headers.length.toLocaleString()}列を読み込みました`;
     } catch (error) {

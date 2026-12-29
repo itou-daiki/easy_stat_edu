@@ -484,10 +484,21 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
     const { numericColumns, categoricalColumns, textColumns } = characteristics;
     const allColumns = Object.keys(data[0]);
 
+    const incomplete = data.reduce((count, row) =>
+        count + Number(allColumns.some(col => row[col] == null)), 0);
+    const missingSummary = bilingualHtml(
+        `欠損のある行　${incomplete} / ${data.length}行`,
+        `Rows with missing values　${incomplete} / ${data.length}`
+    );
     let tableHtml = `
-        <h5>${escapeHtml(title)}</h5>
-        <div class="table-container" style="overflow-x: auto; max-height: min(600px, 70vh); overflow-y: auto;">
-        <table class="table">
+        ${containerId === 'summary-stats-container' ? '' : `<h5>${escapeHtml(title)}</h5>`}
+        <div class="summary-coverage">
+            <strong>${missingSummary}</strong>
+            ${incomplete ? bilingualHtml('平均や中央値は、列ごとに欠損値を除いて計算します。',
+                'Means and medians exclude missing values separately for each column.') : ''}
+        </div>
+        <div class="table-container" tabindex="0" role="region" aria-label="${escapeHtml(title)}" style="overflow-x: auto; max-height: min(600px, 70vh); overflow-y: auto;">
+        <table class="table summary-table">
             <thead>
                 <tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 10;">
                     <th>変数名</th>
@@ -532,7 +543,7 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
             <tr>
                 <td data-i18n-ignore><strong>${escapeHtml(col)}</strong></td>
                 <td>${type}</td>
-                <td>${missingRate}%</td>
+                <td${values.length < data.length ? ' class="has-missing"' : ''}>${missingRate}%</td>
                 <td>${stats.mean}</td>
                 <td>${stats.std}</td>
                 <td>${stats.min}</td>
