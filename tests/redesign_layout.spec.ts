@@ -3,7 +3,7 @@ import { navigateToFeature, uploadFile, selectStandardOption, selectVariables } 
 
 /**
  * デザイン刷新（docs/redesign/DESIGN.md）のレイアウト上の約束を確認する。
- * - 共通ヘッダーは PC で 100〜150px、スマホでは200px以内に
+ * - 共通ヘッダーは PC で 88px、スマホでは120px以内に
  * - 375px 幅でページ全体が横スクロールしない
  * - キーボード操作時にフォーカス輪郭が見える
  */
@@ -18,12 +18,11 @@ test.describe('Redesign layout', () => {
         await page.setViewportSize({ width: 1280, height: 900 });
         await boot(page);
         const desktop = await page.locator('.app-bar').evaluate(el => el.getBoundingClientRect().height);
-        expect(desktop).toBeGreaterThanOrEqual(100);
-        expect(desktop).toBeLessThanOrEqual(150);
+        expect(desktop).toBe(88);
 
         await page.setViewportSize({ width: 375, height: 812 });
         const mobile = await page.locator('.app-bar').evaluate(el => el.getBoundingClientRect().height);
-        expect(mobile).toBeLessThanOrEqual(200);
+        expect(mobile).toBeLessThanOrEqual(120);
     });
 
     test('no horizontal page scroll at 375px (home and t-test result)', async ({ page }) => {

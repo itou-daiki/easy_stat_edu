@@ -3,6 +3,7 @@
  * 対応なしt検定、対応ありt検定、1サンプルt検定を実行
  * @module analyses/ttest
  */
+import { readPairs, clearReading } from './reading.js';
 import { pairedRecords } from '../utils/survey_records.js';
 import { pairingError, renderPairEvidence, signed } from './paired_evidence.js';
 import { bilingualHtml, escapeHtml, renderDataOverview, createVariableSelector, createAnalysisButton, renderSampleSizeInfo, createPlotlyConfig, createVisualizationControls, getTategakiAnnotation, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, calculateLeveneTest, addSignificanceBrackets } from '../utils.js';
@@ -416,11 +417,14 @@ function runPairedTTest(currentData, pairs) {
     const testResults = [];
     const skippedPairs = [];
 
+    clearReading();
+    let singleAudit;
     pairs.forEach(pair => {
         const { pre: preVar, post: postVar } = pair;
         const pairName = `${preVar} → ${postVar}`;
 
         const audit = pairedRecords(currentData, preVar, postVar);
+        if (pairs.length === 1) singleAudit = audit;
         renderPairEvidence(summary, audit);
         const pairedData = audit.used;
 
@@ -546,6 +550,7 @@ function runPairedTTest(currentData, pairs) {
         );
 
     document.getElementById('results-section').style.display = 'block';
+    if (singleAudit) readPairs(currentData, singleAudit, testResults[0]);
 }
 
 /**

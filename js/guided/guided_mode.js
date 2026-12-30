@@ -69,13 +69,13 @@ export function getUiMode() {
     return document.getElementById('navigation-section')?.dataset.uiMode || readMode();
 }
 
-export function setUiMode(mode) {
+export function setUiMode(mode, persist = true) {
     const navigation = document.getElementById('navigation-section');
     if (!navigation) return;
     const nextMode = mode === UI_MODES.all ? UI_MODES.all : UI_MODES.beginner;
     navigation.dataset.uiMode = nextMode;
     navigation.classList.toggle('is-beginner-mode', nextMode === UI_MODES.beginner);
-    saveMode(nextMode);
+    if (persist) saveMode(nextMode);
     renderModeSwitch();
 }
 
@@ -692,6 +692,25 @@ function runGuidedAnalysis() {
     deps.openAnalysis(decision.analysisType, { guided });
 }
 
+// Use the normal checks and editable selection, including on repeat visits.
+export function useExample(example, run = false) {
+    if (!example) return;
+    setUiMode(UI_MODES.beginner, false);
+    resetSelectionsFor(example.relation ? 'relation' : 'compare');
+    if (example.relation) state.relationVars = [...example.labels];
+    else {
+        state.design = 'paired';
+        state.pairedVars = [...example.labels];
+    }
+    render();
+    const button = panel.querySelector('#guided-run-btn');
+    button.focus({ preventScroll: true });
+    if (run && !button.disabled) return runGuidedAnalysis();
+    const field = panel.querySelector('.guided-fields input:checked') || button;
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:'center',behavior:'instant'});
+}
+
 function resetSelectionsFor(purpose) {
     Object.assign(state, {
         purpose,
@@ -974,7 +993,12 @@ export async function applyGuidedAnalysis(container, guided, isCurrent = () => t
         });
     };
     const panelElement = renderDecisionPanel(container, panelState, openAlternative, openOtherGroup);
-    panelElement.scrollIntoView({ block: 'start' });
+    const reading = container.querySelector('.reading');
+    if (reading && ok) {
+        container.prepend(reading);
+        reading.focus({preventScroll:true});
+        window.scrollTo({top:0,behavior:'instant'});
+    } else panelElement.scrollIntoView({ block: 'start' });
     // 手法を切り替えたり、列を変えて再実行したりした時は、判断理由とAIの入力を結果にそろえる。
     if (analysisTypeFor(guided.methodKey) === 'correlation') {
         container.querySelector('#correlation-method-selector')?.addEventListener('easystat:correlationresult', event => {

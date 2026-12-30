@@ -1,4 +1,5 @@
-import { toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors, wrapChartText } from '../utils.js';
+import { readCorrelation } from './reading.js';
+import { escapeHtml, toNumericCell, renderDataOverview, createVariableSelector, createAnalysisButton, createPlotlyConfig, createVisualizationControls, getBottomTitleAnnotation, InterpretationHelper, generateAPATableHtml, getAcademicLayout, academicColors, wrapChartText } from '../utils.js';
 
 
 
@@ -221,6 +222,7 @@ function renderCorrelationByMethod(selectedVars, currentData, matrixData) {
     document.getElementById('correlation-method-selector')?.dispatchEvent(new CustomEvent('easystat:correlationresult', {
         detail: { methodKey: currentCorrelationMethod, vars: selectedVars, nValues }
     }));
+    readCorrelation(currentData, selectedVars, currentCorrelationMethod === 'spearman', matrix[0][1], pValues[0][1]);
 }
 
 function renderCorrelationInterpretation(selectedVars, matrix, pValues, nValues) {
@@ -345,14 +347,14 @@ function createCorrelationTable(variables, matrix, pValues, nValues, ciLower, ci
                 <thead>
                     <tr>
                         <th>変数</th>
-                        ${variables.map(v => `<th>${v}</th>`).join('')}
+                        ${variables.map(v => `<th>${escapeHtml(v)}</th>`).join('')}
                     </tr>
                 </thead>
                 <tbody>
     `;
 
     variables.forEach((rowVar, i) => {
-        html += `<tr><td><strong>${rowVar}</strong></td>`;
+        html += `<tr><td><strong>${escapeHtml(rowVar)}</strong></td>`;
         variables.forEach((colVar, j) => {
             const r = matrix[i][j];
             const p = pValues[i][j];
@@ -412,7 +414,28 @@ function createCorrelationTable(variables, matrix, pValues, nValues, ciLower, ci
     return html;
 }
 
+// Long questions need room outside the square cells. Preserve the original
+// names for the calculation, hover labels and data exports.
+function matrixLabels(id, variables) {
+    const plot = document.getElementById(id);
+    document.getElementById(`${id}-key`)?.remove();
+    if (variables.every(name => name.length <= 10)) return variables;
+    const key = document.createElement('ol');
+    key.id = `${id}-key`;
+    key.className = 'plot-key';
+    key.dataset.localOnly = '';
+    key.dataset.i18nIgnore = '';
+    for (const name of variables) {
+        const item = document.createElement('li');
+        item.textContent = name;
+        key.append(item);
+    }
+    plot.before(key);
+    return variables.map((_, i) => `[${i+1}]`);
+}
+
 function plotHeatmap(variables, matrix, methodLabel) {
+    const labels = matrixLabels('correlation-heatmap', variables);
     const barTitle = methodLabel ? `${methodLabel}相関係数` : '相関係数';
     const n = variables.length;
     const data = [{
@@ -449,7 +472,7 @@ function plotHeatmap(variables, matrix, methodLabel) {
         margin: { l: 64, r: 30, b: 120, t: 46 },
         xaxis: {
             type: 'category', automargin: true,
-            tickangle: -45, // Rotate x-axis labels to prevent overlap
+            tickangle: labels === variables ? -45 : 0, // Rotate x-axis labels to prevent overlap
             tickfont: { size: Math.max(10, 14 - Math.floor(n / 3)) }
         },
         yaxis: {
@@ -459,6 +482,11 @@ function plotHeatmap(variables, matrix, methodLabel) {
         annotations: []
     });
 
+    if (labels !== variables) {
+        for (const axis of [layout.xaxis, layout.yaxis]) {
+            Object.assign(axis, { tickmode: 'array', tickvals: variables.map((_,i) => i), ticktext: labels });
+        }
+    }
     // 軸ラベルとタイトルの表示切り替え
     const axisControl = document.getElementById('show-axis-labels');
     const titleControl = document.getElementById('show-graph-title');
@@ -500,7 +528,8 @@ function plotScatterMatrix(variables, currentData, matrixData) {
     const labelFont = { size: 12, weight: 'bold' };
     const tickSpace = 34;
     const maxLabelWidth = 84;
-    const rowLabels = variables.map(name =>
+    const labels = matrixLabels('scatter-matrix', variables);
+    const rowLabels = labels.map(name =>
         wrapChartText(name.replace(/(.)(（[^（）]+）|\([^()]+\))$/u, '$1<br>$2'), maxLabelWidth, labelFont)
     );
     const lines = rowLabels.flatMap(label => label.split('<br>'));
@@ -673,7 +702,7 @@ function plotScatterMatrix(variables, currentData, matrixData) {
 
         // X-axis Label (Bottom)
         layout.annotations.push({
-            text: variables[k],
+            text: labels[k],
             xref: 'paper', yref: 'paper',
             x: xCenter, y: 0, yshift: -26,
             _annotationType: 'matrixX',
@@ -829,6 +858,7 @@ export function render(container, currentData, characteristics) {
         delete results.dataset.usedColumns;
         results.querySelectorAll('#correlation-table, #reporting-table-container-corr, #interpretation-content, #visualization-controls-container')
             .forEach(el => el.replaceChildren());
+        results.querySelectorAll('.plot-key').forEach(key => key.remove());
         results.querySelectorAll('#correlation-heatmap, #scatter-matrix').forEach(el => {
             Plotly.purge(el);
             el.replaceChildren();

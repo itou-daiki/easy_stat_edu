@@ -1,20 +1,20 @@
 /* Shared visual vocabulary for easyStat and easyDataScience. */
 :root {
-    --suite-ink: #17202c;
-    --suite-muted: #556070;
-    --suite-blue: #106cc6;
-    --suite-deep: #0f5fa8;
-    --suite-rule: #dbe4ef;
-    --suite-tint: #f6f9fd;
-    --suite-type: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic', Meiryo, sans-serif;
+    --suite-ink: var(--dit-ink);
+    --suite-muted: var(--dit-muted);
+    --suite-blue: var(--dit-blue);
+    --suite-deep: var(--dit-deep);
+    --suite-rule: var(--dit-line);
+    --suite-tint: var(--dit-ground);
+    --suite-type: var(--dit-ui);
 }
 #main-app[data-suite] {
-    width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 2rem 2rem;
+    width: 100%; max-width: calc(1136px + 2 * var(--dit-gutter)); margin: 0 auto; padding: 0 var(--dit-gutter) 2rem;
     color: var(--suite-ink); font-family: var(--suite-type);
 }
 [data-suite] .app-bar {
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-    gap: .75rem 1.5rem; padding-block: 1rem; min-height: 6.25rem; border-bottom: 2px solid var(--suite-ink);
+    gap: .75rem 1.5rem; padding-block: 12px; min-height: 88px; border-bottom: 2px solid var(--suite-ink);
 }
 [data-suite] .app-brand { position: relative; padding-left: 3.6rem; min-width: 0; }
 [data-suite] .app-brand::before {
@@ -23,7 +23,7 @@
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath d='M3 3V40H41' fill='none' stroke='%230f5fa8' stroke-width='2.6'/%3E%3Cpath d='M8 34L40 6' stroke='%235aa8ef' stroke-width='2.2'/%3E%3Cg fill='%230f5fa8'%3E%3Ccircle cx='11' cy='25' r='3.3'/%3E%3Ccircle cx='20' cy='30' r='3.3'/%3E%3Ccircle cx='23' cy='15' r='3.3'/%3E%3Ccircle cx='34' cy='17' r='3.3'/%3E%3Ccircle cx='36' cy='5' r='3.3'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
 }
 [data-suite] .hero-title {
-    color: var(--suite-deep); font: 700 clamp(1.38rem, 6vw, 2rem)/1.2 var(--suite-type);
+    color: var(--suite-blue); font: 700 30px/1.2 var(--suite-type);
     margin: 0; letter-spacing: -.035em; text-shadow: none;
 }
 [data-suite] .hero-subtitle, [data-suite] .hero-caption {
@@ -49,7 +49,7 @@
 }
 [data-suite] #main-upload-btn, [data-suite] #load-demo-btn {
     display: inline-flex; justify-content: center; align-items: center; gap: .55rem;
-    min-height: 46px; padding: .65rem 1.25rem; font: 700 1rem/1.45 var(--suite-type);
+    min-height: 44px; padding: .65rem 1.25rem; font: 700 1rem/1.45 var(--suite-type);
     margin: 0; border: 1px solid var(--suite-blue); border-radius: 6px; box-shadow: none;
     background: var(--suite-blue); color: white; transform: none; cursor: pointer;
 }
@@ -74,7 +74,8 @@ html:not(:lang(en)) #data-load-error [lang="en"] { display: none; }
 [data-suite] :is(button, a, summary, .feature-card):focus-visible { outline: 3px solid var(--suite-blue); outline-offset: 3px; }
 @media (max-width: 760px) {
     #main-app[data-suite] { padding-inline: 1rem; }
-    [data-suite] .app-bar { gap: .75rem; padding-block: .85rem; }
+    [data-suite] .app-bar { gap: 8px; padding-block: 8px; }
+    [data-suite] .hero-title { font-size: 22px; }
     [data-suite] .hero-actions { width: 100%; justify-content: space-between; gap: .25rem; }
     [data-suite] .app-bar-link { padding-inline: .2rem; font-size: .8125rem; }
     [data-suite] .upload-buttons { gap: .65rem; width: 100%; }

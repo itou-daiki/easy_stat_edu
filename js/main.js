@@ -12,7 +12,9 @@ import { loadScriptOnce } from './resource_loader.js';
 import { copyTextToClipboard, openChatGPT } from './chatgpt_handoff.js';
 import { correlationMethodLabel, updateCorrelationCheck } from './ai_correlation_check.js';
 import { installLessonMode } from './lesson_mode.js?v=20261227-data';
-import { initGuidedMode, refreshGuidedMode, applyGuidedAnalysis } from './guided/guided_mode.js';
+import { clearReading, readingLabel } from './analyses/reading.js';
+import { installShotDemo, markDemo, questionFor } from './guided/demo_questions.js';
+import { initGuidedMode, useExample, refreshGuidedMode, applyGuidedAnalysis } from './guided/guided_mode.js';
 import { buildAnalysisRationale, getResearchPurpose, installResearchPurposeField } from './ai_research_context.js';
 import { addProtectedTerms, getLocale, initializeI18n, registerBilingualHtml, setProtectedTerms, translateText } from './i18n.js';
 import {
@@ -1032,6 +1034,13 @@ document.addEventListener('DOMContentLoaded', () => {
 // Event Listeners
 // ==========================================
 function setupEventListeners() {
+    document.querySelector('.data-input-switcher').addEventListener('keydown', event => {
+        if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
+        event.preventDefault();
+        const paste = event.key === 'End' || (event.key !== 'Home' && event.target === dataSourceFileTab);
+        setDataInputMode(paste ? 'paste' : 'file');
+        (paste ? dataSourcePasteTab : dataSourceFileTab).focus();
+    });
     dataSourceFileTab?.addEventListener('click', () => setDataInputMode('file'));
     dataSourcePasteTab?.addEventListener('click', () => {
         setDataInputMode('paste');
@@ -1094,7 +1103,16 @@ function setupEventListeners() {
         }
     });
     const demoModal = document.getElementById('demo-modal');
+    const shot = document.getElementById('shot-example');
+    installShotDemo(shot, (title, rows) => {
+        demoModal.close();
+        processData(title, rows);
+        useExample(questionFor(rows), true);
+    });
+    document.getElementById('demo-question').onclick = () => useExample(questionFor(currentData));
+    document.addEventListener('easystat:localechange', updateDemoQuestion);
     const openDemo = (card = null) => {
+        shot.hidden = Boolean(card);
         const task = card?.dataset.analysis;
         const purpose = document.getElementById('demo-purpose');
         const title = card?.querySelector('.feature-card-title').textContent.trim();
@@ -1123,7 +1141,13 @@ function setupEventListeners() {
             const task = demoModal.dataset.analysisTarget;
             demoModal.close();
             const loaded = await loadDemoData(btn.dataset.demo);
-            if (!loaded || !task) return;
+            if (!loaded) return;
+            if (!task) {
+                fileInfo.tabIndex = -1;
+                fileInfo.focus({ preventScroll: true });
+                fileInfo.scrollIntoView({block: 'nearest'});
+                return;
+            }
             const card = featureGrid.querySelector(`[data-analysis="${CSS.escape(task)}"]`);
             if (card?.classList.contains('disabled')) {
                 card.focus();
@@ -1864,10 +1888,17 @@ function loadDemoData(fileName) {
         const response = await fetch(`./datasets/${fileName}`);
         if (!response.ok) throw new Error(`Server responded with ${response.status}`);
         return response;
-    });
+    }, true);
 }
 
-async function loadDataSource(name, getSource) {
+function updateDemoQuestion() {
+    const example = questionFor(currentData);
+    const button = document.getElementById('demo-question');
+    button.hidden = !example;
+    button.textContent = example ? `${example.title()}　→` : '';
+}
+
+async function loadDataSource(name, getSource, demo = false) {
     const request = ++dataRequest;
     try {
         const source = await getSource();
@@ -1875,6 +1906,7 @@ async function loadDataSource(name, getSource) {
         const input = csv ? decodeCsv(await source.arrayBuffer()) : await source.arrayBuffer();
         if (request !== dataRequest) return;
         const parsed = readFirstSheet(input, csv ? { type: 'string', raw: true } : { type: 'array' });
+        if (demo) markDemo(name, parsed.data);
         processData(name, parsed.data);
         return true;
     } catch (error) {
@@ -1904,6 +1936,7 @@ function processData(fileName, jsonData, choices = responseColumns(jsonData), tr
     dataCharacteristics = characteristics;
 
     updateFileInfo(fileName, jsonData);
+    updateDemoQuestion();
     if (choices.size) {
         const label = document.createElement('label');
         label.className = 'nonresponse-option';
@@ -2095,6 +2128,7 @@ function watchComparisonInputs(container) {
 }
 
 function clearAnalysis(inquiryPlan) {
+    clearReading();
     lesson?.setPlan(inquiryPlan);
     disconnectResultExplanationObserver();
     editors?.disconnect();
@@ -2219,7 +2253,10 @@ window.backToHome = () => {
     document.getElementById('navigation-section').style.display = 'block';
     document.getElementById('upload-section-main').style.display = 'block';
     updateAIAssistVisibility();
-    returnTarget?.focus();
+    // A language switch re-renders the guided form while it is hidden.
+    const target = returnTarget?.isConnected ? returnTarget : document.getElementById(returnTarget?.id);
+    target?.focus();
+    if (target?.id === 'guided-run-btn') target.scrollIntoView({ block: 'center' });
     returnTarget = null;
 };
 
@@ -3304,16 +3341,21 @@ function setupAISupport() {
     });
 
     window.addEventListener('hashchange', updateAIAssistStatus);
+    let aiReturn;
     aiAssistToggle?.addEventListener('click', () => {
+        aiReturn = window.scrollY;
         aiAssistWidget.classList.remove('collapsed');
         aiAssistToggle.setAttribute('aria-expanded', 'true');
-        requestAnimationFrame(() => aiAssistClose?.focus());
+        requestAnimationFrame(() => aiAssistClose?.focus({ preventScroll: true }));
     });
 
     aiAssistClose?.addEventListener('click', () => {
         aiAssistWidget.classList.add('collapsed');
         aiAssistToggle.setAttribute('aria-expanded', 'false');
-        requestAnimationFrame(() => aiAssistToggle?.focus());
+        requestAnimationFrame(() => {
+            aiAssistToggle?.focus({ preventScroll: true });
+            if (aiReturn != null) window.scrollTo({ top: aiReturn, behavior: 'instant' });
+        });
     });
     aiAssistWidget.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || aiAssistWidget.classList.contains('collapsed')) return;
@@ -3406,6 +3448,7 @@ function setupAISupport() {
         });
         observer.observe(analysisContent, { childList: true, subtree: true, characterData: true });
         analysisContent.addEventListener('easystat:discard-result', () => {
+            clearReading();
             const decision = analysisContent.querySelector('.guided-decision');
             // The correlation listener rebuilds checks on the next valid run.
             if (decision && currentAnalysisType !== 'correlation') currentGuided = null;
@@ -3590,10 +3633,13 @@ function updateAIAssistStatus() {
     } else {
         aiAssistStatus.textContent = canUseContext
             ? (english
-                ? `Based on ${currentAnalysisTitle || 'the analysis result'}, you can ask ChatGPT for an interpretation or copy AI-ready text for another service.`
-                : `${currentAnalysisTitle || '分析結果'}をもとに、ChatGPTで解釈したり、他の生成AIへ貼り付けるテキストをコピーしたりできます。`)
+                ? `Based on ${currentAnalysisTitle || 'the analysis result'}, copy a prompt or open it in ChatGPT.`
+                : `${currentAnalysisTitle || '分析結果'}をもとに、AIへの依頼文を作れます。`)
             : contextMessage;
     }
+    const sample = document.getElementById('ai-current-sample');
+    sample.textContent = canUseContext ? readingLabel() : '';
+    sample.hidden = !sample.textContent;
     aiGenerateBtn.disabled = aiState.isGenerating || !directUseReady || !canUseContext;
     if (aiCopyContextBtn) {
         aiCopyContextBtn.disabled = aiState.isGenerating || !canUseContext;

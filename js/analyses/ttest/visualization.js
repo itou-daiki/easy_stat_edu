@@ -11,6 +11,7 @@ import {
     getAcademicLayout,
     academicColors,
     createBoxPlotView,
+    wrapChartText,
     registerPlotlyViewOptions
 } from '../../utils.js';
 
@@ -38,6 +39,7 @@ export function displayVisualization(testResults, testType) {
     const controlsContainer = document.getElementById('visualization-controls-container');
     const { titleControl } = createVisualizationControls(controlsContainer);
 
+    const hasLongLabels = result => testType === 'paired' && result.groups.some(name => name.length > 9);
     const plotsContainer = document.getElementById('plots-container');
     plotsContainer.innerHTML = '';
 
@@ -65,7 +67,7 @@ export function displayVisualization(testResults, testType) {
                 marker: { color: [academicColors.palette[0], academicColors.palette[1]] }
             }];
 
-            title = titleControl.checked ? `平均値の比較: ${result.varName}` : '';
+            title = titleControl.checked ? (hasLongLabels(result) ? '平均値の比較' : `平均値の比較: ${result.varName}`) : '';
 
             const annotations = [];
             const shapes = [];
@@ -91,7 +93,7 @@ export function displayVisualization(testResults, testType) {
                 xAxisTitle = result.groupVar || 'Groups';
                 yAxisTitle = result.varName;
             } else if (testType === 'paired') {
-                xAxisTitle = '条件';
+                xAxisTitle = hasLongLabels(result) ? '' : '条件';
                 yAxisTitle = '平均値';
             } else {
                 xAxisTitle = result.varName;
@@ -127,7 +129,7 @@ export function displayVisualization(testResults, testType) {
                 })),
                 { showLegend: false }
             );
-            const boxTitle = titleControl.checked ? `分布の比較: ${result.varName}` : '';
+            const boxTitle = titleControl.checked ? (hasLongLabels(result) ? '分布の比較' : `分布の比較: ${result.varName}`) : '';
             const boxYAxisTitle = testType === 'paired' ? '測定値' : yAxisTitle;
             const boxLayout = getAcademicLayout({
                 title: boxTitle,
@@ -284,6 +286,21 @@ export function displayVisualization(testResults, testType) {
             };
         }
 
+        // Auto-rotated category names can leave almost no room for values on a phone.
+        // Keep the full question and unit on the chart, including in saved images.
+        if (hasLongLabels(result)) {
+            const available = Math.max(72, Math.min(210, (plotsContainer.clientWidth - 100) / 2));
+            const ticks = result.groups.map(name => wrapChartText(name, available, { size: 12 }));
+            const lines = Math.max(...ticks.map(t => t.split('<br>').length));
+            for (const view of viewOptions.views) {
+                Object.assign(view.layout.xaxis, {
+                    type: 'category', tickmode: 'array', tickvals: [0, 1], ticktext: ticks,
+                    tickangle: 0, tickfont: { size: 12 }, automargin: true
+                });
+                view.layout.margin.b = 60 + 17 * lines;
+                view.layout.height = Math.max(465, 375 + 17 * lines);
+            }
+        }
         if (data && layout && config) {
             if (viewOptions) registerPlotlyViewOptions(plotId, viewOptions);
             Plotly.newPlot(plotId, data, layout, config);
@@ -296,7 +313,7 @@ export function displayVisualization(testResults, testType) {
             const title = titleControl.checked
                 ? (testType === 'one-sample'
                     ? `1サンプルt検定: ${result.varName}`
-                    : `平均値の比較: ${result.varName}`)
+                    : (hasLongLabels(result) ? '平均値の比較' : `平均値の比較: ${result.varName}`))
                 : '';
             Plotly.relayout(plotId, { 'title.text': title });
         });

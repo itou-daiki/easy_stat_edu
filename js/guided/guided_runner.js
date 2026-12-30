@@ -464,7 +464,9 @@ export function renderDecisionPanel(container, guided, onAlternative, onOtherGro
     panel.querySelectorAll('[data-guided-other]').forEach(button => {
         button.addEventListener('click', () => onOtherGroup?.(Number(button.dataset.guidedOther)));
     });
-    container.prepend(panel);
+    const reading = container.querySelector(':scope > .reading');
+    if (reading) reading.after(panel);
+    else container.prepend(panel);
     return panel;
 }
 
