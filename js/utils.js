@@ -490,8 +490,15 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
         `欠損のある行　${incomplete} / ${data.length}行`,
         `Rows with missing values　${incomplete} / ${data.length}`
     );
+    const home = containerId === 'summary-stats-container';
+    const headings = [
+        ['変数名', 'Variable'], ['型', 'Type'], ['欠損値(%)', 'Missing (%)'],
+        ['平均', 'Mean'], ['標準偏差', 'SD'], ['最小値', 'Minimum'],
+        ['中央値', 'Median'], ['最大値', 'Maximum'],
+        ...(home ? [['有効数', 'Valid N']] : []), ['ユニーク数', 'Unique']
+    ];
     let tableHtml = `
-        ${containerId === 'summary-stats-container' ? '' : `<h5>${escapeHtml(title)}</h5>`}
+        ${home ? '' : `<h5>${escapeHtml(title)}</h5>`}
         <div class="summary-coverage">
             <strong>${missingSummary}</strong>
             ${incomplete ? bilingualHtml('平均や中央値は、列ごとに欠損値を除いて計算します。',
@@ -501,15 +508,7 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
         <table class="table summary-table">
             <thead>
                 <tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 10;">
-                    <th>変数名</th>
-                    <th>型</th>
-                    <th>欠損値(%)</th>
-                    <th>平均</th>
-                    <th>標準偏差</th>
-                    <th>最小値</th>
-                    <th>中央値</th>
-                    <th>最大値</th>
-                    <th>ユニーク数</th>
+                    ${headings.map(([ja,en]) => `<th scope="col">${home ? bilingualHtml(ja,en) : ja}</th>`).join('')}
                 </tr>
             </thead>
             <tbody>
@@ -539,17 +538,21 @@ export function renderSummaryStatistics(containerId, data, characteristics, titl
             stats.unique = new Set(values).size;
         }
 
+        // Keep one table for all widths. The compact layout pairs each
+        // value with the same heading without changing text copied from it.
+        const cells = [missingRate + '%', stats.mean, stats.std, stats.min, stats.median,
+            stats.max, ...(home ? [values.length] : []), stats.unique];
         tableHtml += `
             <tr>
                 <td data-i18n-ignore><strong>${escapeHtml(col)}</strong></td>
                 <td>${type}</td>
-                <td${values.length < data.length ? ' class="has-missing"' : ''}>${missingRate}%</td>
-                <td>${stats.mean}</td>
-                <td>${stats.std}</td>
-                <td>${stats.min}</td>
-                <td>${stats.median}</td>
-                <td>${stats.max}</td>
-                <td>${stats.unique}</td>
+                ${cells.map((value,i) => {
+                    const [ja,en] = headings[i+2];
+                    const label = home ? ` data-ja="${ja}" data-en="${en}"` : '';
+                    const style = i === 0 && values.length < data.length ? ' class="has-missing"'
+                        : home && i === 6 ? ' class="summary-valid"' : '';
+                    return `<td${label}${style}>${value}</td>`;
+                }).join('')}
             </tr>
         `;
     });

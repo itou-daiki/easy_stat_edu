@@ -33,7 +33,7 @@
             "imports": {
                 "./js/utils/contingency_rows.js": "./js/utils/contingency_rows.js?v=20261230-pairs",
                 "./js/utils/data_input.js": "./js/utils/data_input.js?v=20261227-data",
-                "./js/utils.js": "./js/utils.js?v=20261229-survey",
+                "./js/utils.js": "./js/utils.js?v=20261230-input",
                 "./js/components/MultiSelect.js": "./js/components/MultiSelect.js?v=20261216-workflow",
                 "./js/analyses/anova_two_way/helpers.js": "./js/analyses/anova_two_way/helpers.js?v=20261216-brackets",
                 "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261230-reading",
@@ -56,11 +56,11 @@
             }
         }
     </script>
-    <script type="module" src="js/main.js?v=20261230-reading"></script>
+    <script type="module" src="js/main.js?v=20261230-input"></script>
     <link rel="stylesheet" href="css/dit-foundation.css">
     <link rel="stylesheet" href="css/easy-suite.css?v=20261230-reading">
     <link rel="stylesheet" href="css/analysis-suite.css?v=20261230-pairs">
-    <link rel="stylesheet" href="css/reading.css">
+    <link rel="stylesheet" href="css/reading.css?v=20261230-input">
 </head>
 
 <body>
@@ -389,6 +389,10 @@
                 </div>
             </div>
             <div id="data-load-error" role="alert" data-i18n-ignore hidden></div>
+            <div id="grid-pending" hidden>
+                <span role="status"></span>
+                <button id="restore-loaded-grid" type="button"></button>
+            </div>
             <div class="data-ready">
                 <div id="main-file-info" class="file-info" style="display: none;"></div>
                 <button type="button" id="go-to-analysis" hidden>

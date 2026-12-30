@@ -16,7 +16,7 @@ import { clearReading, readingLabel } from './analyses/reading.js';
 import { installShotDemo, markDemo, questionFor } from './guided/demo_questions.js';
 import { initGuidedMode, useExample, refreshGuidedMode, applyGuidedAnalysis } from './guided/guided_mode.js';
 import { buildAnalysisRationale, getResearchPurpose, installResearchPurposeField } from './ai_research_context.js';
-import { addProtectedTerms, getLocale, initializeI18n, registerBilingualHtml, setProtectedTerms, translateText } from './i18n.js';
+import { addProtectedTerms, bilingualHtml, getLocale, initializeI18n, registerBilingualHtml, setProtectedTerms, translateText } from './i18n.js';
 import {
     ANALYSIS_LOGIC_EN,
     BEGINNER_EXPLANATIONS_EN,
@@ -76,6 +76,11 @@ const tabularGridBody = document.getElementById('tabular-grid-body');
 const loadPastedDataBtn = document.getElementById('load-pasted-data-btn');
 const clearTableInputBtn = document.getElementById('clear-table-input-btn');
 const tableInputStatus = document.getElementById('table-input-status');
+const pendingGrid = document.getElementById('grid-pending');
+const restoreGrid = document.getElementById('restore-loaded-grid');
+// Keep the original cell text separate from the converted analysis values.
+const gridSources = new WeakMap();
+let editingCell = null;
 const addTableRowBtn = document.getElementById('add-table-row-btn');
 const addTableColumnBtn = document.getElementById('add-table-column-btn');
 const deleteTableRowBtn = document.getElementById('delete-table-row-btn');
@@ -1064,6 +1069,15 @@ function setupEventListeners() {
     deleteTableRowBtn?.addEventListener('click', deleteActiveTabularGridRow);
     deleteTableColumnBtn?.addEventListener('click', deleteActiveTabularGridColumn);
     loadPastedDataBtn?.addEventListener('click', loadPastedTable);
+    restoreGrid.addEventListener('click', () => {
+        const source = gridSources.get(currentData);
+        if (!source) return;
+        setDataInputMode('paste');
+        renderTabularGrid(source.matrix, {
+            rowCount: source.matrix.length, columnCount: source.matrix[0].length
+        });
+        focusTabularGridCell(0, 0);
+    });
     clearTableInputBtn?.addEventListener('click', () => {
         resetTabularGrid();
         focusTabularGridCell(0, 0);
@@ -1257,6 +1271,7 @@ function renderTabularGrid(matrix = [], {
     );
     assertTabularGridSize(tabularGridRowCount, tabularGridColumnCount);
     activeTabularGridPosition = null;
+    editingCell = null;
 
     const cornerHeader = document.createElement('th');
     cornerHeader.className = 'tabular-grid-corner';
@@ -1341,10 +1356,40 @@ function getUsedTabularGridDimensions(matrix = readTabularGridMatrix()) {
     };
 }
 
+function updateGridRevision(matrix, dimensions) {
+    const source = gridSources.get(currentData);
+    // Empty padding added by Tab / Enter is not an edit. Internal gaps matter
+    // because they affect the source row numbers.
+    const pending = Boolean(source && (
+        source.rowCount !== dimensions.rowCount ||
+        source.columnCount !== dimensions.columnCount ||
+        source.matrix.some((row, i) => i < source.rowCount &&
+            row.some((value, j) => j < source.columnCount && value !== matrix[i][j]))
+    ));
+    setGridPending(pending);
+}
+
+function setGridPending(pending) {
+    if (pending === !pendingGrid.hidden) return;
+    if (pending) {
+        pendingGrid.querySelector('[role=status]').innerHTML = bilingualHtml(
+            '「表を入力」での変更は、読み込むまで未反映です。',
+            'Table edits are not applied until you load the table.'
+        );
+        restoreGrid.innerHTML = bilingualHtml(
+            `読み込み時の${currentData.length}行に戻す`,
+            `Restore loaded table (${currentData.length} rows)`
+        );
+    }
+    pendingGrid.hidden = !pending;
+    mainApp.toggleAttribute('data-grid-pending', pending);
+}
+
 function updateTableInputState() {
     if (!loadPastedDataBtn || !clearTableInputBtn || !tableInputStatus) return;
     const matrix = readTabularGridMatrix();
     const usedDimensions = getUsedTabularGridDimensions(matrix);
+    updateGridRevision(matrix, usedDimensions);
     const hasInput = usedDimensions.rowCount > 0;
     const hasHeader = matrix[0]?.some(hasTabularGridValue) ?? false;
     const populatedDataRows = matrix.slice(1).filter(row => row.some(hasTabularGridValue)).length;
@@ -1423,11 +1468,6 @@ function placeCaretAtEnd(cell) {
     selection.addRange(range);
 }
 
-function clearTabularGridTextSelection() {
-    const selection = window.getSelection();
-    if (selection?.rangeCount) selection.removeAllRanges();
-}
-
 function focusTabularGridCell(rowIndex, columnIndex, { mode = 'navigation' } = {}) {
     if (!tabularGridBody) return;
     const cell = tabularGridBody.querySelector(
@@ -1437,12 +1477,12 @@ function focusTabularGridCell(rowIndex, columnIndex, { mode = 'navigation' } = {
     setActiveTabularGridCell(cell);
     setTabularGridCellMode(cell, mode);
     cell.focus();
-    if (mode === 'editing') placeCaretAtEnd(cell);
-    else clearTabularGridTextSelection();
+    placeCaretAtEnd(cell);
 }
 
 function startTabularGridCellEditing(cell, { replace = false, preserveSelection = false } = {}) {
     if (!cell?.matches?.('[data-grid-cell]')) return;
+    if (editingCell?.cell !== cell) editingCell = { cell, original: cell.textContent };
     setActiveTabularGridCell(cell);
     setTabularGridCellMode(cell, 'editing');
     cell.focus();
@@ -1455,8 +1495,11 @@ function startTabularGridCellEditing(cell, { replace = false, preserveSelection 
 
 function stopTabularGridCellEditing(cell) {
     if (!cell?.matches?.('[data-grid-cell]')) return;
+    if (editingCell?.cell === cell) editingCell = null;
     setTabularGridCellMode(cell, 'navigation');
-    clearTabularGridTextSelection();
+    // On blur WebKit may already have selected the next cell. Keep its
+    // selection, and leave a (visually hidden) caret for direct text input.
+    if (document.activeElement === cell) placeCaretAtEnd(cell);
 }
 
 function handleTabularGridFocus(event) {
@@ -1481,6 +1524,13 @@ function handleTabularGridBeforeInput(event) {
     const cell = event.target.closest?.('[data-grid-cell]');
     if (!cell || cell.dataset.gridMode === 'editing') return;
     if (!String(event.inputType || '').startsWith('insert')) return;
+    if (event.inputType === 'insertText' && !event.isComposing && event.data != null) {
+        // A text insertion may arrive without keydown. Removing the selected
+        // text node here can cancel the native insertion in WebKit.
+        startTabularGridCellEditing(cell, { preserveSelection: true });
+        editingCell.replacement = event.data;
+        return;
+    }
     startTabularGridCellEditing(cell, { replace: true });
 }
 
@@ -1493,6 +1543,14 @@ function handleTabularGridCompositionStart(event) {
 function handleTabularGridInput(event) {
     const cell = event.target.closest?.('[data-grid-cell]');
     if (!cell) return;
+    if (editingCell?.cell === cell && editingCell.replacement != null) {
+        const { replacement } = editingCell;
+        editingCell.replacement = null;
+        if (cell.textContent !== replacement) {
+            cell.textContent = replacement;
+            placeCaretAtEnd(cell);
+        }
+    }
     setActiveTabularGridCell(cell);
     setTabularGridCellMode(cell, 'editing');
     updateTableInputState();
@@ -1646,7 +1704,7 @@ function deleteActiveTabularGridColumn() {
 
 function handleTabularGridKeydown(event) {
     const cell = event.target.closest?.('[data-grid-cell]');
-    if (!cell) return;
+    if (!cell || event.isComposing) return;
     const row = Number(cell.dataset.gridRow);
     const column = Number(cell.dataset.gridColumn);
     const isEditing = cell.dataset.gridMode === 'editing';
@@ -1654,6 +1712,7 @@ function handleTabularGridKeydown(event) {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         if (!loadPastedDataBtn.disabled) {
             event.preventDefault();
+            stopTabularGridCellEditing(cell);
             loadPastedTable();
         }
         return;
@@ -1668,6 +1727,10 @@ function handleTabularGridKeydown(event) {
 
     if (event.key === 'Escape' && isEditing) {
         event.preventDefault();
+        if (editingCell?.cell === cell) {
+            cell.textContent = editingCell.original;
+            updateTableInputState();
+        }
         stopTabularGridCellEditing(cell);
         return;
     }
@@ -1857,6 +1920,7 @@ function loadPastedTable() {
         const matrix = readTabularGridMatrix();
         const { rowCount, columnCount } = getUsedTabularGridDimensions(matrix);
         const parsed = parseTableRows(matrix.slice(0, rowCount).map(row => row.slice(0, columnCount)));
+        gridSources.set(parsed.data, { matrix, rowCount, columnCount });
         processData('表入力データ', parsed.data);
         loadedMessage = `${parsed.data.length.toLocaleString()}行 × ${parsed.headers.length.toLocaleString()}列を読み込みました`;
     } catch (error) {
@@ -1922,6 +1986,7 @@ function processData(fileName, jsonData, choices = responseColumns(jsonData), tr
     lesson?.reset();
     dataRequest++; // 表入力などが完了した後に、前の読み込み結果を反映しない。
     currentData = jsonData;
+    setGridPending(false);
 
     const characteristics = analyzeDataCharacteristics(jsonData);
     const userTerms = new Set(Object.keys(jsonData[0] || {}));
@@ -1959,6 +2024,18 @@ function processData(fileName, jsonData, choices = responseColumns(jsonData), tr
     // 共通関数を使用してデータプレビューと要約統計量を表示
     renderDataPreview('dataframe-container', currentData, 'データプレビュー');
     renderSummaryStatistics('summary-stats-container', currentData, characteristics, '要約統計量');
+    const source = gridSources.get(currentData);
+    if (source && source.rowCount > currentData.length + 1) {
+        const skipped = source.matrix.slice(0, source.rowCount)
+            .flatMap((row, i) => row.some(hasTabularGridValue) ? [] : [i + 1]);
+        const lines = skipped.slice(0, 5).join(', ') + (skipped.length > 5 ? ' …' : '');
+        const note = document.createElement('div');
+        note.innerHTML = bilingualHtml(
+            `表の空行を${skipped.length}行除外（${lines}行目）`,
+            `Blank rows omitted: ${skipped.length} (row ${lines})`
+        );
+        document.querySelector('#summary-stats-container .summary-coverage').append(note);
+    }
 
     const dataPreviewSection = document.getElementById('data-preview-section');
     dataPreviewSection.style.display = 'block';
