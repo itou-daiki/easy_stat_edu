@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <script src="js/dit-theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>easyStat - ブラウザ統計分析アプリ</title>
 
@@ -24,9 +25,9 @@
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=20261225-classroom">
-    <link rel="stylesheet" href="css/workflow.css?v=20261216-workflow">
-    <link rel="stylesheet" href="css/inquiry.css?v=20261216-inquiry">
+    <link rel="stylesheet" href="css/style.css?v=20261231-chrome">
+    <link rel="stylesheet" href="css/workflow.css?v=20261231-chrome">
+    <link rel="stylesheet" href="css/inquiry.css?v=20261231-chrome">
 
     <script type="importmap">
         {
@@ -36,7 +37,7 @@
                 "./js/utils.js": "./js/utils.js?v=20261230-input",
                 "./js/components/MultiSelect.js": "./js/components/MultiSelect.js?v=20261216-workflow",
                 "./js/analyses/anova_two_way/helpers.js": "./js/analyses/anova_two_way/helpers.js?v=20261216-brackets",
-                "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261230-reading",
+                "./js/guided/guided_mode.js": "./js/guided/guided_mode.js?v=20261231-chrome",
                 "./js/guided/guided_runner.js": "./js/guided/guided_runner.js?v=20261230-reading",
                 "./js/guided/column_profile.js": "./js/guided/column_profile.js?v=20261229-survey",
                 "./js/utils/method_selector.js": "./js/utils/method_selector.js?v=20261229-survey",
@@ -56,11 +57,13 @@
             }
         }
     </script>
-    <script type="module" src="js/main.js?v=20261230-input"></script>
+    <script type="module" src="js/main.js?v=20261231-chrome"></script>
     <link rel="stylesheet" href="css/dit-foundation.css">
-    <link rel="stylesheet" href="css/easy-suite.css?v=20261230-reading">
-    <link rel="stylesheet" href="css/analysis-suite.css?v=20261230-pairs">
-    <link rel="stylesheet" href="css/reading.css?v=20261230-input">
+    <link rel="stylesheet" href="css/easy-suite.css?v=20261231-chrome">
+    <link rel="stylesheet" href="css/analysis-suite.css?v=20261231-chrome">
+    <link rel="stylesheet" href="css/reading.css?v=20261231-chrome">
+    <link rel="stylesheet" href="css/dit-chrome.css">
+    <link rel="stylesheet" href="css/stat-theme.css?v=20261231">
 </head>
 
 <body>
@@ -70,10 +73,10 @@
             <i class="fas fa-chart-line fa-3x"></i>
             <h2>easyStat を読み込み中...</h2>
             <p>分析エンジンの初期化をしています</p>
-            <p style="font-size: 0.875rem; color: #64748b; margin-top: 0.5rem;">
+            <p style="font-size: 0.875rem; color: var(--muted); margin-top: 0.5rem;">
                 数秒で起動します
             </p>
-            <div id="loading-error" role="alert" style="color: #b91c1c; margin-top: 1rem; display: none;"></div>
+            <div id="loading-error" role="alert" style="color: var(--danger); margin-top: 1rem; display: none;"></div>
             <div class="loading-spinner"></div>
         </div>
     </div>
@@ -218,9 +221,11 @@
     <div id="main-app" data-suite="stat" style="display: none;">
         <!-- アプリバー -->
         <header class="hero-section">
-            <div class="app-bar">
+            <div class="app-bar stat-bar">
+                <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener"><img src="image/dit-lab.svg" alt="Dit-Lab."></a>
                 <div class="app-brand">
                     <h1 class="hero-title">easyStat</h1>
+                    <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener">Created by Dit-Lab,(Daiki ITO)</a>
                     <p class="hero-subtitle">ブラウザで使える統計分析ツール</p>
                 </div>
                 <div class="hero-actions">
@@ -229,10 +234,11 @@
                         <button type="button" data-locale="ja" role="radio" aria-checked="true" aria-label="日本語" lang="ja">JP</button>
                         <button type="button" data-locale="en" role="radio" aria-checked="false" lang="en" tabindex="-1">English</button>
                     </div>
-                    <a href="manual.html" target="_blank" class="app-bar-link">
+                    <a href="manual.html" target="_blank" rel="noopener" class="app-bar-link">
                         <i class="fas fa-book-open" aria-hidden="true"></i> 使い方マニュアル
                     </a>
                 </div>
+                <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false" data-i18n-ignore></button>
             </div>
         </header>
 
@@ -1267,11 +1273,8 @@
         <!-- フッター -->
         <footer class="footer">
             <div class="footer-content">
-                <a class="dit-lab-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer">
-                    <img src="image/dit-lab.png" width="80" height="80" loading="lazy" alt="Dit-Lab">
-                </a>
                 <p>© 2022-2026 Dit-Lab (Daiki Ito). All Rights Reserved.</p>
-                <p>Created by Dit-Lab,(Daiki ITO)</p>
+                <a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener">Created by Dit-Lab,(Daiki ITO)</a>
                 <div class="footer-links">
                     <a href="https://github.com/itou-daiki/easy_stat_edu" target="_blank" rel="noopener noreferrer">
                         <i class="fab fa-github"></i> GitHub

@@ -62,8 +62,8 @@
 .inquiry-dialog .inquiry-hint, .lesson-options p { font-size: .85rem; color: var(--muted); }
 .inquiry-dialog button.inquiry-close { border-color: transparent; color: var(--muted); font-size: 1.35rem; padding: 0; width: 40px; }
 .lesson-switch:hover, .inquiry-launch:hover, .inquiry-dialog button:hover { background: var(--accent-hover); }
-.inquiry-dialog .inquiry-primary { background: var(--accent); border-color: var(--accent); color: white; }
-.inquiry-dialog .inquiry-primary:hover { background: var(--accent-strong); }
+.inquiry-dialog .inquiry-primary { background: var(--stat-action); border-color: var(--accent); color: white; }
+.inquiry-dialog .inquiry-primary:hover { background: var(--stat-action-deep); }
 .inquiry-dialog output { color: var(--accent-strong); font-size: .875rem; display: block; }
 .inquiry-dialog :is(button, input, select, textarea):focus-visible,
 .lesson-switch:focus-visible, .inquiry-launch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

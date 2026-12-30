@@ -53,7 +53,7 @@
 #shot-example b { font-size: .875rem; color: var(--dit-blue); }
 #shot-example:not([hidden]):hover, #demo-question:hover { background: var(--dit-selected); }
 #demo-question, [data-return-chart] {
-    color: var(--dit-blue); border: none; background: white; min-height: 44px;
+    color: var(--dit-blue); border: none; background: var(--paper); min-height: 44px;
     padding: 8px 0; font: 700 1rem/1.5 var(--dit-ui); cursor: pointer; text-align: left;
 }
 [data-return-chart]:hover { text-decoration: underline; }
@@ -115,7 +115,7 @@
 .reading-note { font-weight: 700; line-height: 1.75; margin: 16px 0 0; }
 .reading > footer { justify-content: start; margin: 0; padding: 0 0 24px; flex-wrap: wrap; }
 .reading [data-edit], .reading-rows button {
-    color: var(--dit-blue); background: white; padding: 8px 16px; border-radius: var(--dit-radius);
+    color: var(--dit-blue); background: var(--paper); padding: 8px 16px; border-radius: var(--dit-radius);
     border: 1px solid var(--dit-blue); font: 700 1rem/1.45 var(--dit-ui); min-height: 44px; cursor: pointer;
 }
 .reading [data-edit]:hover, .reading-rows button:hover { background: var(--dit-selected); }
@@ -125,7 +125,7 @@
     font: 400 .9375rem/1.5 var(--dit-ui); overflow-wrap: anywhere;
 }
 .reading-rows::backdrop { background: rgb(20 41 68 / 40%); }
-.reading-rows form { background: white; padding: 12px 0; position: sticky; top: 0; }
+.reading-rows form { background: var(--paper); padding: 12px 0; position: sticky; top: 0; }
 .reading-rows table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .reading-rows :is(td,th) { padding: 8px; border-bottom: 1px solid var(--dit-line); text-align: right; }
 .reading-rows th { background: var(--dit-ground); }
@@ -241,6 +241,13 @@
     #main-app .reading-means + .reading-stat small { font-size: .75rem; }
     html:lang(en) #main-app .hero-subtitle { font-size: .75rem; }
 }
+@media (max-width: 420px) {
+    html:lang(en) .reading [data-source] {
+        display: grid; grid-template-columns: 1fr auto; gap: 0 8px;
+        text-align: left; line-height: 1.45;
+    }
+    html:lang(en) .reading [data-source] b { grid-area: 1 / 2 / 3 / 3; }
+}
 
 #ai-current-sample {
     margin: 0; border-bottom: 1px solid var(--dit-line); background: var(--dit-ground);
@@ -275,7 +282,7 @@
 }
 #restore-loaded-grid {
     margin: 0; padding: 8px 12px; min-height: 44px; color: var(--dit-blue);
-    background: white; border: 1px solid var(--dit-border); border-radius: var(--dit-radius);
+    background: var(--paper); border: 1px solid var(--dit-border); border-radius: var(--dit-radius);
     font: 700 .875rem/1.5 var(--dit-ui);
 }
 #restore-loaded-grid:hover { background: var(--dit-selected); }

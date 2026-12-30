@@ -138,7 +138,7 @@ section:not(.lab) .picture-grid {
     display: table;
     margin: 0;
     width: 100%;
-    background: white;
+    background: var(--dit-paper);
     line-height: 1.5;
     table-layout: fixed;
 }
@@ -162,7 +162,7 @@ section:not(.lab) .picture-grid :is(td, th) {
 .score-scale .is-traced {
     font-weight: 700;
     color: white;
-    background: var(--suite-deep);
+    background: var(--stat-action-deep);
 }
 .picture-grid .is-traced td:first-child {
     text-decoration: underline;
@@ -176,7 +176,7 @@ section:not(.lab) .picture-grid :is(td, th) {
 }
 .picture-options button,
 .plate-view button {
-    background: white;
+    background: var(--dit-paper);
     color: var(--suite-deep);
     border: 1px solid #8eaac7;
     font-size: 0.94rem;
@@ -194,7 +194,7 @@ section:not(.lab) .picture-grid :is(td, th) {
 .picture-options [aria-pressed='true'],
 .picture-options [aria-pressed='true']:hover,
 .plate-view [aria-pressed='true'] {
-    background: var(--suite-deep);
+    background: var(--stat-action-deep);
     border-color: var(--suite-deep);
     color: white;
 }
@@ -271,11 +271,11 @@ section:not(.lab) .picture-grid :is(td, th) {
 .joint-words span {
     padding: 0.32rem 0;
     border: 1px solid #bdcede;
-    background: white;
+    background: var(--dit-paper);
     font-weight: 700;
 }
 .score-scale span.is-traced {
-    background: var(--suite-deep);
+    background: var(--stat-action-deep);
     border: 1px solid var(--suite-ink);
 }
 .joint-words span {

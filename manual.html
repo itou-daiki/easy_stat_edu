@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
+    <script src="js/dit-theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>easyStat - 使い方マニュアル</title>
 
@@ -12,26 +13,36 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&amp;display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/easy-suite.css?v=20261225-classroom">
-    <link rel="stylesheet" href="css/manual-guide.css?v=20261226-visual">
-    <link rel="stylesheet" href="css/manual-figures.css?v=20261226-stat">
+    <link rel="stylesheet" href="css/dit-foundation.css">
+    <link rel="stylesheet" href="css/easy-suite.css?v=20261231-chrome">
+    <link rel="stylesheet" href="css/manual-guide.css?v=20261231-chrome">
+    <link rel="stylesheet" href="css/manual-figures.css?v=20261231-chrome">
     <script src="js/manual_guide.js?v=20261226-visual" defer></script>
+    <link rel="stylesheet" href="css/dit-chrome.css">
+    <link rel="stylesheet" href="css/stat-theme.css?v=20261231">
 </head>
 <body data-suite="stat">
-    <header class="guide-bar">
-        <h1 class="app-brand">
-            <span class="hero-title">easyStat</span>
-            <small>使い方マニュアル</small>
-        </h1>
-        <a class="reference-jump" href="#choose-analysis"><i aria-hidden="true" class="fas fa-chart-column"></i><span data-i18n-html data-i18n-ja="図から分析を選ぶ" data-i18n-en="Visual index">図から分析を選ぶ</span></a>
-        <a href="index.html" class="open-app" target="_blank" rel="noopener">
-            <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
-            <span data-i18n-html data-i18n-ja="アプリを別タブで開く" data-i18n-en="Open app in a new tab">アプリを別タブで開く</span>
-        </a>
-        <div class="language-switcher" data-language-switcher role="radiogroup" aria-label="表示言語">
-            <button type="button" data-locale="ja" role="radio" aria-checked="true" aria-label="日本語" lang="ja">JP</button>
-            <button type="button" data-locale="en" role="radio" aria-checked="false" lang="en" tabindex="-1">English</button>
+    <header class="guide-bar app-bar stat-bar">
+        <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener"><img src="image/dit-lab.svg" alt="Dit-Lab."></a>
+        <div class="app-brand">
+            <h1 class="hero-title">easyStat <small>使い方マニュアル</small></h1>
+            <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener">Created by Dit-Lab,(Daiki ITO)</a>
         </div>
+        <div class="hero-actions">
+            <div class="language-switcher" data-language-switcher role="radiogroup" aria-label="表示言語">
+                <button type="button" data-locale="ja" role="radio" aria-checked="true" aria-label="日本語" lang="ja">JP</button>
+                <button type="button" data-locale="en" role="radio" aria-checked="false" lang="en" tabindex="-1">English</button>
+            </div>
+            <a class="reference-jump" href="#choose-analysis">
+                <i aria-hidden="true" class="fas fa-chart-column"></i>
+                <span data-i18n-html data-i18n-ja="図から選ぶ" data-i18n-en="Visual index">図から選ぶ</span>
+            </a>
+            <a href="index.html" class="open-app" target="_blank" rel="noopener">
+                <span data-i18n-html data-i18n-ja="アプリを開く" data-i18n-en="Open app">アプリを開く</span>
+                <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+            </a>
+        </div>
+        <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false" data-i18n-ignore></button>
     </header>
     <div class="guide-layout">
         <details class="contents" open>
@@ -764,9 +775,9 @@
 
             </section>
 
-        <footer style="padding:12px 6px;text-align:center;font-size:12px;line-height:1.5">Created by Dit-Lab,(Daiki ITO)</footer>
         </main>
     </div>
+    <footer class="footer"><a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener">Created by Dit-Lab,(Daiki ITO)</a></footer>
 
     <script type="module">
         import { initializeI18n } from './js/i18n.js?v=20261215-review';

@@ -612,10 +612,10 @@ function render() {
     `;
 }
 
-function purposeLabel() {
-    const purpose = getPurposes().find(item => item.key === state.purpose);
-    const design = state.purpose === 'compare' ? getDesigns().find(item => item.key === state.design) : null;
-    const goal = !design ? purpose?.title : state.scale === 'ordinal'
+function purposeLabel(selection) {
+    const purpose = getPurposes().find(item => item.key === selection.purpose);
+    const design = selection.purpose === 'compare' ? getDesigns().find(item => item.key === selection.design) : null;
+    const goal = !design ? purpose?.title : selection.scale === 'ordinal'
         ? pick('回答の順位を比較する', 'Compare response ranks') : pick('平均値を比較する', 'Compare averages');
     return [goal, design?.title].filter(Boolean).join(' / ');
 }
@@ -679,12 +679,16 @@ function runGuidedAnalysis() {
         return;
     }
     state.error = '';
+    // Retain the original choice when the hidden form is rebuilt in another language.
+    const { purpose, design, scale } = state;
+    const goalSelection = { purpose, design, scale };
     const guided = {
         methodKey: decision.methodKey,
         normal: decision.normal,
         checks: decision.checks,
         context: decision.context,
-        purposeLabel: purposeLabel(),
+        goalSelection,
+        purposeLabel: purposeLabel(goalSelection),
         preset: buildPreset(decision.methodKey, decision.context),
         groups: decision.groups || null,
         groupIndex: decision.groupIndex ?? null
@@ -1024,6 +1028,10 @@ export async function applyGuidedAnalysis(container, guided, isCurrent = () => t
             document.removeEventListener('easystat:localechange', decisionLocaleHandler);
             decisionLocaleHandler = null;
             return;
+        }
+        if (guided.goalSelection) {
+            guided.purposeLabel = purposeLabel(guided.goalSelection);
+            panelState.purposeLabel = guided.purposeLabel;
         }
         renderDecisionPanel(container, panelState, openAlternative, openOtherGroup);
     };

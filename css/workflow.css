@@ -42,7 +42,7 @@
     font-size: 1rem;
     border-radius: var(--radius);
     color: white;
-    background: var(--accent);
+    background: var(--stat-action);
 }
 
 #navigation-section { scroll-margin-top: 1rem; }
@@ -113,14 +113,14 @@
     margin-bottom: .5rem;
     padding: .75rem 1.2rem;
     border: 0;
-    background: var(--accent);
+    background: var(--stat-action);
     color: white;
     font: inherit;
     font-weight: bold;
     border-radius: var(--radius);
     cursor: pointer;
 }
-#go-to-analysis:not([hidden]):hover { background: var(--accent-strong); }
+#go-to-analysis:not([hidden]):hover { background: var(--stat-action-deep); }
 .data-ready:has(#go-to-analysis[hidden]) { gap: 0; }
 .guided-panel .guided-choice { padding: 1rem; }
 .guided-panel .guided-choice.is-selected { border-color: var(--accent); }
@@ -208,7 +208,7 @@
 .figure-toolbar-header strong i { color: var(--accent); }
 .figure-scope { background: var(--paper); border-color: var(--rule-strong); }
 .figure-scope button { font-size: .875rem; min-height: 34px; padding: .4rem 1.1rem; }
-.figure-scope button[aria-pressed="true"] { background: var(--accent); color: white; }
+.figure-scope button[aria-pressed="true"] { background: var(--stat-action); color: white; }
 .figure-quick {
     gap: .35rem 1.25rem;
     padding: .65rem .85rem;
